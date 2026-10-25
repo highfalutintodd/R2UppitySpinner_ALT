@@ -96,6 +96,17 @@ class Net {
     char logJson_[6144];
     void* task_ = nullptr;
     void* estopTask_ = nullptr;
+    // Devices joining and leaving the board's own network: the WiFi event task writes, the web task logs.
+    enum : uint8_t { ApJoined = 1, ApLeft, ApAddress };
+    struct ApEvent { uint8_t kind; uint8_t mac4, mac5; uint16_t reason; uint32_t ip; };
+    static constexpr int kApEvents = 8;
+    ApEvent apEv_[kApEvents] = {};
+    std::atomic<uint8_t> apEvHead_{0}, apEvTail_{0};
+    uint8_t memLevel_ = 0;                        // how many of the low-memory marks have been reported
+    uint32_t memNextMs_ = 0;
+    void pushApEvent(uint8_t kind, const uint8_t* mac, uint16_t reason, uint32_t ip);
+    void logApEvents();
+    void watchMemory();
 };
 
 } // namespace uppity

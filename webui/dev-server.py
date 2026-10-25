@@ -213,7 +213,7 @@ class Sim:
                     "commission": {"step": self.cm["step"], "name": STEPS[self.cm["step"]], "active": self.cm["active"], "run": self.cm["run"], "msg": self.cm["msg"], "detail": self.cm["detail"], "prevSafeSpin": self.cm["prevSafeSpin"]},
                     "log": len(self.log),
                     "mesh": self.mesh_json(),
-                    "wifi": {"ap": "R2Uppity-SIM0", "apDefault": not self.strings["APPASS"], "clients": 1, "sta": "up", "ssid": self.strings["SSID"], "ip": "127.0.0.1", "rssi": -61, "host": "uppity", "estopPort": 81, "estopHits": 0, "webEstops": 0, "stalled": 0}}
+                    "wifi": {"ap": "R2Uppity-SIM0", "apDefault": not self.strings["APPASS"], "clients": 1, "sta": "up", "ssid": self.strings["SSID"], "ip": "127.0.0.1", "rssi": -61, "host": "uppity", "estopPort": 81, "estopHits": 0, "webEstops": 0, "stalled": 0, "memFree": 61440, "memLow": 38912, "memMax": 31732}}
 
     def config(self):
         with self.lock:

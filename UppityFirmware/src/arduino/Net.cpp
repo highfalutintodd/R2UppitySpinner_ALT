@@ -55,7 +55,14 @@ bool Net::begin(const Deps& d) {
         switch (ev) {
             case ARDUINO_EVENT_WIFI_STA_GOT_IP: n->staState_.store(2); n->staEvent_.store(true); break;
             case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: n->staReason_.store(info.wifi_sta_disconnected.reason); if (n->staState_.load() != 0) { n->staState_.store(0); n->staEvent_.store(true); } break;
-            case ARDUINO_EVENT_WIFI_AP_STACONNECTED: case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: n->apClients_.store(static_cast<uint8_t>(WiFi.softAPgetStationNum())); break;
+            case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
+                n->apClients_.store(static_cast<uint8_t>(WiFi.softAPgetStationNum()));
+                n->pushApEvent(ApJoined, info.wifi_ap_staconnected.mac, 0, 0); break;
+            case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED:
+                n->apClients_.store(static_cast<uint8_t>(WiFi.softAPgetStationNum()));
+                n->pushApEvent(ApLeft, info.wifi_ap_stadisconnected.mac, info.wifi_ap_stadisconnected.reason, 0); break;
+            case ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED:
+                n->pushApEvent(ApAddress, info.wifi_ap_staipassigned.mac, 0, info.wifi_ap_staipassigned.ip.addr); break;
             default: break;
         }
     });
@@ -84,6 +91,7 @@ bool Net::begin(const Deps& d) {
     TaskHandle_t e = nullptr;
     xTaskCreatePinnedToCore(estopTaskFn, "uppity_estop", 4096, this, 2, &e, 0);   // above the web task: never queued behind a page load
     estopTask_ = e;
+    d_.console->printf("MEM=free %lu bytes, largest block %lu, once WiFi is up", static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMaxAllocHeap()));
     return true;
 }
 
@@ -102,7 +110,71 @@ void Net::service() {
     server_.handleClient();
     dropStalledClient();
     serviceSta();
+    logApEvents();
+    watchMemory();
     if (disarmed()) ArduinoOTA.handle();          // the IDE/CLI network port answers only while nothing can move
+}
+
+// A phone that the board's network turns away, or that loses the page while the mesh still
+// works (bench 2026-10-24), left no trace in the log. Joins, addresses and departures with
+// their reason are written by the WiFi event task and printed here (one writer, one reader).
+void Net::pushApEvent(uint8_t kind, const uint8_t* mac, uint16_t reason, uint32_t ip) {
+    uint8_t h = apEvHead_.load(std::memory_order_relaxed);
+    uint8_t next = static_cast<uint8_t>((h + 1) % kApEvents);
+    if (next == apEvTail_.load(std::memory_order_acquire)) return;   // full: a diagnostic, so drop it
+    apEv_[h] = ApEvent{kind, mac[4], mac[5], reason, ip};
+    apEvHead_.store(next, std::memory_order_release);
+}
+
+namespace {
+const char* apReasonText(uint16_t r) {
+    switch (r) {
+        case 2: return "its authentication expired";
+        case 3: case 8: return "it left";
+        case 4: return "inactive too long";
+        case 5: return "too many devices connected";
+        case 14: return "message check failure";
+        case 15: case 204: return "password handshake timed out: a wrong password, or the board too short of memory to finish it";
+        case 16: return "group key update timed out";
+        case 202: return "authentication failed";
+        case 209: return "protected-frame check timed out";
+        default: return "see the ESP-IDF WiFi reason codes";
+    }
+}
+}
+
+void Net::logApEvents() {
+    uint8_t t = apEvTail_.load(std::memory_order_relaxed);
+    while (t != apEvHead_.load(std::memory_order_acquire)) {
+        const ApEvent e = apEv_[t];
+        t = static_cast<uint8_t>((t + 1) % kApEvents);
+        apEvTail_.store(t, std::memory_order_release);
+        unsigned long free = ESP.getFreeHeap(), low = ESP.getMinFreeHeap();
+        if (e.kind == ApJoined)
+            d_.console->printf("WIFI ..:%02X:%02X joined the board's network (%u connected; memory free %lu, lowest %lu)", e.mac4, e.mac5, (unsigned)apClients_.load(), free, low);
+        else if (e.kind == ApAddress)
+            d_.console->printf("WIFI ..:%02X:%02X got %s", e.mac4, e.mac5, IPAddress(e.ip).toString().c_str());
+        else
+            d_.console->printf("WIFI ..:%02X:%02X left the board's network: reason %u (%s); %u connected; memory free %lu, lowest %lu",
+                               e.mac4, e.mac5, (unsigned)e.reason, apReasonText(e.reason), (unsigned)apClients_.load(), free, low);
+    }
+}
+
+// The access point next to the mesh can run the heap nearly dry (Greg's WCB notes, items 110 and
+// 111: joins time out and packets drop, with no error line). Say so the first time the lowest
+// free memory since boot passes each of these marks.
+void Net::watchMemory() {
+    uint32_t now = millis();
+    if (static_cast<int32_t>(now - memNextMs_) < 0) return;
+    memNextMs_ = now + 1000;
+    static const uint32_t kMarks[] = { 16384, 8192, 4096 };
+    uint32_t low = ESP.getMinFreeHeap();
+    uint8_t level = memLevel_;
+    while (level < 3 && low < kMarks[level]) ++level;
+    if (level == memLevel_) return;
+    memLevel_ = level;
+    d_.console->printf("MEM low: the least free memory since boot is %lu bytes (free now %lu, largest block %lu). Below about 8 KB the board's WiFi can turn phones away and drop pages",
+                       static_cast<unsigned long>(low), static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMaxAllocHeap()));
 }
 
 // The library keeps the single current connection for up to 5 s while waiting for its request
@@ -290,6 +362,7 @@ void Net::writeWifiJson(JsonWriter& j) {
     j.kv("ip", st == 2 ? WiFi.localIP().toString().c_str() : WiFi.softAPIP().toString().c_str());
     j.kv("rssi", st == 2 ? static_cast<int>(WiFi.RSSI()) : 0);
     j.kv("host", kHost);
+    j.kv("memFree", static_cast<unsigned long>(ESP.getFreeHeap())); j.kv("memLow", static_cast<unsigned long>(ESP.getMinFreeHeap())); j.kv("memMax", static_cast<unsigned long>(ESP.getMaxAllocHeap()));
     j.endObject();
 }
 
@@ -299,6 +372,7 @@ void Net::printStatus(TextSink& out) {
     out.printf("WIFI=ap \"%s\" %s clients=%u  home=%s%s%s  http://%s.local  estopPort=81 hits=%lu webEstops=%lu stalledDropped=%lu", apSsid_, WiFi.softAPIP().toString().c_str(), (unsigned)apClients_.load(),
                meshOn_ ? "(not used: mesh on)" : staSsid_[0] ? staSsid_ : "(none)", st == 2 ? " up " : st == 1 ? " joining" : staSsid_[0] ? " down" : "",
                st == 2 ? WiFi.localIP().toString().c_str() : "", kHost, static_cast<unsigned long>(estopHits_), static_cast<unsigned long>(webEstops_), static_cast<unsigned long>(stalledDropped_));
+    out.printf("MEM=free %lu lowest %lu largest %lu (bytes; lowest since boot)", static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()), static_cast<unsigned long>(ESP.getMaxAllocHeap()));
 }
 
 // POST /api/jog axis=l|r dir=1|-1 [pct=0..100] [start=1]. The lease is renewed here, at once

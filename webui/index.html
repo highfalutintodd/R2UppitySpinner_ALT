@@ -924,7 +924,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       ['Override', s.override ? s.override + ' s' : 'off'], ['Alignment', s.alignment], ['E-STOP', s.estop ? 'latched (' + s.estopSource + ')' : 'clear'],
       ['Control tick', 'max ' + s.tick.maxUs + ' µs · late ' + s.tick.late], ['Random', s.random.on ? 'on (level ' + s.random.level + ')' : 'off'],
       ['Light kit', s.light], ['Trigger inputs', s.inputs], ['Settings', s.persist], ['Commissioned', s.commissioned],
-      ['WiFi', s.wifi.ap + ' · ' + s.wifi.clients + ' joined · home ' + s.wifi.sta], ['Mesh', meshText(s.mesh)], ['E-STOP arrivals', 'port 81: ' + s.wifi.estopHits + ' · web: ' + s.wifi.webEstops],
+      ['WiFi', s.wifi.ap + ' · ' + s.wifi.clients + ' joined · home ' + s.wifi.sta], ['Mesh', meshText(s.mesh)], ['Memory', s.wifi.memFree != null ? Math.round(s.wifi.memFree / 1024) + ' KB free · lowest ' + Math.round(s.wifi.memLow / 1024) + ' KB' : '-'], ['E-STOP arrivals', 'port 81: ' + s.wifi.estopHits + ' · web: ' + s.wifi.webEstops],
       ['Stalled links dropped', s.wifi.stalled], ['Up', Math.floor(s.up / 60) + ' min'], ['Build', s.build]]));
     const rt = s.job === 'ROTARYTEST' ? 'Turning: switch passes ' + s.detail : s.program === 'ROTARYTEST' ? 'Getting ready (' + s.job.toLowerCase() + ')' : '';
     setText('rtProg', rt); $('rtRun').disabled = s.job !== 'NONE';
