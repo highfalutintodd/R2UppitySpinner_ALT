@@ -76,6 +76,12 @@ inline int formatEvent(const Event& e, char* buf, size_t n) {
         case Ev::Fault: return std::snprintf(buf, n, "%sFAULT mask=0x%lx %s%s", head, (unsigned long)e.a, e.b ? "set" : "cleared", e.c == 1 ? " (EN cycle)" : e.c == 2 ? " (persists after EN cycle)" :
                                          e.c == 3 ? (e.b ? " (home switch stuck closed while the head turned; no homes until it reads open)" : " (home switch reads open again)") : "");
         case Ev::Enable: return std::snprintf(buf, n, "%sDRIVERS %s", head, e.a ? "enable" : "disable");
+        case Ev::DriverDiag: {
+            if (e.a == 1) return std::snprintf(buf, n, "%sDIAG lifter read low while rising at %ld: driving on while the mast keeps rising", head, (long)e.b);
+            long dips = e.b & 0xffff, ridden = (e.b >> 16) & 0x7fff, longest = e.c & 0xffff, total = (e.c >> 16) & 0x7fff;
+            return std::snprintf(buf, n, "%sDIAG %s read low %ld time%s with the drivers on (%ld while rising); %ld ms in all, longest %ld ms",
+                                 head, e.a == 3 ? "rotary" : "lifter", dips, dips == 1 ? "" : "s", ridden, total, longest);
+        }
         case Ev::Phase: return std::snprintf(buf, n, "%s%s phase %ld at %ld", head, jobName(e.a), (long)e.b, (long)e.c);
         case Ev::Measure:
             if (e.a == 1) return std::snprintf(buf, n, "%sROTARY ticks/rev=%ld.%ld spread=%ld.%ld%%", head, (long)e.b / 10, (long)e.b % 10, (long)e.c / 10, (long)e.c % 10);

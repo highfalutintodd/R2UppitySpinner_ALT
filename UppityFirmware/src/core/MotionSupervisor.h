@@ -79,6 +79,7 @@ class MotionSupervisor {
     static constexpr Ms kTickEventMs = 1000;
     static constexpr Ms kEnCycleLowMs = 50;      // EN held low to clear the TB9051FTG latch
     static constexpr Ms kEnVerifyMs = 400;       // then enabled while DIAG is re-evaluated
+    static constexpr Ms kUpDriveWindowMs = 50;   // "driven up" lasts this long past an upward drive (the pulsed cruise brakes between pulses)
     static constexpr int kMaxSteps = 4;
     // After an interrupted job the mechanism is still coasting; the next job waits until both
     // counts have been still for kRestStillTicks, or kRestMaxMs at most (a noisy encoder must
@@ -169,6 +170,7 @@ class MotionSupervisor {
     void endProgram(const StepOutcome& o, const TickInputs& in);
     void abortJob(JobResult how, Reason why, const TickInputs& in);
     void refuseAll(Reason why, const TickInputs& in);
+    void emitDiagStats(Ms now);
     void refuse(const Step& s, Reason why, uint32_t id, const TickInputs& in);
     PolicyContext policy(const TickInputs& in) const;
     void markAlignmentSuspect(Ms now);
@@ -266,6 +268,8 @@ class MotionSupervisor {
     Ms enableRequestedAt_ = 0;
     bool lastEnabled_ = false;
     Ms enabledSince_ = 0;
+    bool liftUpSeen_ = false;                    // an upward lifter drive was written at liftUpAt_
+    Ms liftUpAt_ = 0;
 
     // output stage
     BridgeCommand lastOut_[2];

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (test build 4.0.0-beta.2-test1, 2026-10-25)
+
+**Fixed**
+- A lifter driver that reports a fault (its DIAG line low) while the lifter is driven up no
+  longer stops the move at once if the mast keeps rising: a driver that has really cut out cannot
+  raise the mast. It becomes the fault when the mast stops rising for 150 ms or falls 3 counts.
+  Going down, braking and the rotary keep the 2 ms rule. Found on a tester's board: the lift test
+  ended `DRIVER_FAULT` 5 ms into every upward start, on a board that lifted fine on v3 (which never
+  acted on the driver's fault line).
+- Clear fault (`#PCLEARFAULT`, Rescue → Clear fault) now clears a driver fault that was still
+  there after its off-and-on check; before, only a restart did.
+- New log lines: `DIAG lifter read low while rising at …` once per move it happens in, and, when
+  the drivers switch off, how often each driver's line read low with them on.
+
 ## 4.0.0-beta.1 — 2026-10-24 (pre-release for testers)
 
 A clean-sheet rewrite, in `UppityFirmware/`. Every v3 `:P…` and `#P…` command keeps its syntax.

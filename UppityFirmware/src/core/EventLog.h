@@ -37,6 +37,8 @@ enum class Ev : uint8_t {
     HomeManual,         // a = rotary ticks before, b = old HomeConfidence ("set rotary home here", Rescue)
     Alignment,          // a = 1 suspect (the head may be turned below the safe height) / 0 clear, b = lifter ticks, c (clear) = 0 homed / 1 above the safe height, not homed yet
     EstopSettled,       // a = lifter ticks moved after the latch, b = rotary ticks, c = ms of braking before the drivers switched off (bit 16: not seen still)
+    DriverDiag,         // a = 1: a lifter DIAG dip ridden through while rising (b = lifter ticks); a = 2 lifter / 3 rotary: the
+                        // line's dips while the drivers were on, when they switch off (b = dips | ridden << 16, c = longest ms | total ms << 16)
 };
 
 // Reason codes shared by JobResult/Refused/SeekClamped/JobEnd.

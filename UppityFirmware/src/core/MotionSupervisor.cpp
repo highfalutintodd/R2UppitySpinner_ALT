@@ -714,6 +714,17 @@ void MotionSupervisor::refuseAll(Reason why, const TickInputs& in) {
     }
 }
 
+// What each DIAG line did while the drivers were on, once they are off (nothing when it stayed high).
+void MotionSupervisor::emitDiagStats(Ms now) {
+    FaultModel::DiagStats st;
+    for (int axis = 0; axis < 2; ++axis) {
+        if (!faults_.takeStats(axis == 1, st)) continue;
+        auto cap = [](uint32_t v, uint32_t m) { return static_cast<int32_t>(v > m ? m : v); };
+        emit(Ev::DriverDiag, 2 + axis, cap(st.dips, 0xffff) | (cap(st.ridden, 0x7fff) << 16),
+             cap(st.longestMs, 0xffff) | (cap(st.lowMs, 0x7fff) << 16), now);
+    }
+}
+
 // ---------------------------------------------------------------- the tick
 
 void MotionSupervisor::tick(Ms now) {
@@ -740,12 +751,19 @@ void MotionSupervisor::tick(Ms now) {
     debounceSwitch(home_, raw.homeSwitch, kHomeMakeTicks, kHomeBreakTicks);
 
     bool enabled = raw.enableAcked;
+    bool justDisabled = !enabled && lastEnabled_;
     if (enabled && !lastEnabled_) enabledSince_ = now;
     lastEnabled_ = enabled;
     Ms sinceEnable = enabled ? elapsed(now, enabledSince_) : 0;
 
     if (clearFaultReq_) { clearFaultReq_ = false; faults_.operatorClear(); emit(Ev::Fault, 0, 0, 0, now); }
-    faults_.updateDiag(raw.lifterDiag, raw.rotaryDiag, enabled, sinceEnable, now);
+    // Driven up = the bridge is driving the lifter up now (the last tick's output), or was within
+    // kUpDriveWindowMs; it decides whether a lifter DIAG dip may be ridden through (FaultModel.h).
+    if (lastOut_[0].mode == Bridge::Drive && lastOut_[0].duty > 0) { liftUpSeen_ = true; liftUpAt_ = now; }
+    bool liftUp = enabled && liftUpSeen_ && elapsed(now, liftUpAt_) < kUpDriveWindowMs;
+    faults_.updateDiag(raw.lifterDiag, raw.rotaryDiag, enabled, sinceEnable, now, raw.lifterTicks, liftUp);
+    { Ticks at = 0; if (faults_.takeRideStart(at)) emit(Ev::DriverDiag, 1, at, 0, now); }
+    if (justDisabled) emitDiagStats(now);
     faults_.updateLimits(top_.state, bottom_.state);
 
     TickInputs in;

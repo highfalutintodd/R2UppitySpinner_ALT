@@ -409,18 +409,114 @@ TEST(enable_wait_and_expander_fault) {
     CHECK(f.sup.faults().has(F_Expander));
 }
 
-TEST(diag_fault_aborts_job_and_recovers_after_en_cycle) {
+// 2026-10-25, a builder's board: DIAG low 5 ms into every upward start (four tries, identical), on
+// a board that lifted fine on v3, which never acted on DIAG. The line reads low; the motor runs.
+TEST(diag_low_from_the_start_of_an_upward_creep_is_ridden_through_while_the_mast_rises) {
+    Rig g(gregConfig()); g.hal.lifter.setPosition(0); g.boot();
+    g.hal.lifter.setDiagFor(80);
+    g.creep(+1, 600, false); g.runUntilIdle(20000);
+    CHECK(g.snap().lastResult == JobResult::DoneLimit);
+    CHECK(!g.sup.faults().has(F_LifterDiag));
+    CHECK_EQ(g.count(Ev::Fault), 0);
+    const Event* r = g.last(Ev::DriverDiag);
+    CHECK(r != nullptr && r->a == 1);                          // "driving on while the mast keeps rising"
+}
+
+TEST(diag_dip_while_rising_is_ridden_through_and_tallied_when_the_drivers_switch_off) {
     Rig g(gregConfig()); g.hal.lifter.setPosition(0); g.boot();
     g.seek(450, 700, true); g.runMs(300);
+    g.hal.lifter.setDiagFor(100);                              // the line reads low; the motor still runs
+    g.runUntilIdle(20000);
+    CHECK(g.snap().lastResult == JobResult::DoneLimit);
+    CHECK(!g.sup.faults().has(F_LifterDiag));
+    CHECK_EQ(g.count(Ev::Fault), 0);
+    g.runMs(3000);                                             // idle: the drivers switch off
+    const Event* s = g.last(Ev::DriverDiag);
+    CHECK(s != nullptr && s->a == 2);
+    if (s) { CHECK_EQ(s->b & 0xffff, 1); CHECK_EQ((s->b >> 16) & 0x7fff, 1); CHECK((s->c & 0xffff) >= 95); }
+}
+
+TEST(diag_while_rising_with_the_driver_really_off_becomes_the_fault_once_the_mast_stops) {
+    Rig g(gregConfig()); g.hal.lifter.setPosition(0); g.boot();
+    g.seek(450, 700, true); g.runMs(300);
+    g.hal.lifter.setDiagFor(300, true);                        // outputs off: the mast coasts to a stop
+    g.runMs(10);
+    CHECK(g.sup.activeJob() == JobKind::LifterSeek);           // still riding: it was rising
+    g.runMs(290);
+    CHECK(g.snap().lastResult == JobResult::FaultExit);
+    CHECK(g.snap().lastReason == static_cast<uint8_t>(Reason::DiagFault));
+    g.runMs(600);
+    CHECK(!g.sup.faults().has(F_LifterDiag));                  // DIAG high again after the EN cycle: cleared
+    g.seek(450, 700, true); g.runUntilIdle(20000);
+    CHECK(g.snap().lastResult == JobResult::DoneLimit);
+}
+
+TEST(diag_during_a_descent_still_faults_at_once) {
+    // Going down, gravity moves the mast with the driver off, so motion proves nothing there.
+    Rig g(gregConfig()); g.hal.lifter.setPosition(450); g.boot();
+    g.seek(100, 700); g.runMs(200);
+    CHECK(g.sup.activeJob() == JobKind::LifterSeek);
     g.hal.lifter.setDiagFor(30);
     g.runMs(10);
     CHECK(g.snap().lastResult == JobResult::FaultExit);
     CHECK(g.sup.faults().has(F_LifterDiag));
     CHECK(!g.hal.enableRequested());                           // EN cycle: low phase
-    g.runMs(400);
-    CHECK(!g.sup.faults().has(F_LifterDiag));                  // DIAG high again: cleared
-    g.seek(450, 700, true); g.runUntilIdle(20000);
-    CHECK(g.snap().lastResult == JobResult::DoneLimit);
+}
+
+TEST(diag_ride_through_ends_in_the_fault_when_the_mast_falls_or_stops_rising) {
+    const Ms armed = 500;                                      // enabled long ago
+    {   // rising 1 tick/ms with DIAG low: no fault; then 3 below the highest count: the fault at once
+        FaultModel f; Ms t = 1000; Ticks pos = 100;
+        for (int i = 0; i < 300; ++i, ++t, ++pos) f.updateDiag(true, false, true, armed, t, pos, true);
+        CHECK(!f.has(F_LifterDiag));
+        Ticks high = pos - 1;
+        f.updateDiag(true, false, true, armed, t++, high - 2, true); CHECK(!f.has(F_LifterDiag));
+        f.updateDiag(true, false, true, armed, t++, high - 3, true); CHECK(f.has(F_LifterDiag));
+        CHECK(f.takeEnCycleRequest());
+    }
+    {   // rising, then flat: the fault kDiagRideStillMs after the last rise, not before
+        FaultModel f; Ms t = 1000; Ticks pos = 100;
+        for (int i = 0; i < 50; ++i, ++t, ++pos) f.updateDiag(true, false, true, armed, t, pos, true);
+        Ms lastRise = t - 1;
+        while (t - lastRise < FaultModel::kDiagRideStillMs) { f.updateDiag(true, false, true, armed, t++, pos - 1, true); CHECK(!f.has(F_LifterDiag)); }
+        f.updateDiag(true, false, true, armed, t++, pos - 1, true); CHECK(f.has(F_LifterDiag));
+    }
+    {   // not driven up: two ticks, as before; the rotary line likewise
+        FaultModel f;
+        f.updateDiag(true, true, true, armed, 1000, 0, false); CHECK(!f.has(F_LifterDiag)); CHECK(!f.has(F_RotaryDiag));
+        f.updateDiag(true, true, true, armed, 1001, 0, false); CHECK(f.has(F_LifterDiag)); CHECK(f.has(F_RotaryDiag));
+    }
+    {   // the tally: two dips, one ridden; one announcement; taken once
+        FaultModel f; Ms t = 1000; Ticks at = -1;
+        for (int i = 0; i < 5; ++i) f.updateDiag(true, false, true, armed, t++, 10 + i, true);
+        f.updateDiag(false, false, true, armed, t++, 15, true);
+        CHECK(f.takeRideStart(at)); CHECK_EQ(at, 10); CHECK(!f.takeRideStart(at));
+        f.updateDiag(true, false, true, armed, t++, 15, false);
+        f.updateDiag(false, false, true, armed, t++, 15, false);
+        FaultModel::DiagStats st;
+        CHECK(f.takeStats(false, st)); CHECK_EQ(st.dips, 2u); CHECK_EQ(st.ridden, 1u); CHECK_EQ(st.longestMs, 5u); CHECK_EQ(st.lowMs, 6u);
+        CHECK(!f.takeStats(false, st)); CHECK(!f.takeStats(true, st));
+    }
+}
+
+TEST(clear_fault_drops_a_driver_fault_that_outlasted_its_en_cycle) {
+    // DIAG is only read with the drivers on, and they stay off while the fault is set: before,
+    // only a restart cleared it (2026-10-25).
+    Rig g(gregConfig()); g.hal.lifter.setPosition(450); g.boot();
+    g.seek(100, 700); g.runMs(100);
+    g.hal.lifter.setDiagFor(1500, true);                       // the driver stays off through the EN cycle
+    g.runMs(700);
+    CHECK(g.sup.faults().has(F_LifterDiag));
+    const Event* p = g.last(Ev::Fault); CHECK(p != nullptr && p->b == 1 && p->c == 2);   // persists after the EN cycle
+    g.runMs(2000);                                             // the driver is fine again; nothing reads DIAG
+    CHECK(g.sup.faults().has(F_LifterDiag));
+    g.seek(100, 700); g.runUntilIdle(500);
+    CHECK(g.snap().lastReason == static_cast<uint8_t>(Reason::DiagFault));
+    g.sup.requestClearFault(); g.runMs(5);
+    CHECK(!g.sup.faults().has(F_LifterDiag));
+    g.seek(100, 700); g.runUntilIdle(20000);
+    CHECK(g.snap().lastResult == JobResult::DoneTarget);
+    CHECK(!g.sup.faults().has(F_LifterDiag));
 }
 
 TEST(diag_ignored_while_drivers_disabled) {

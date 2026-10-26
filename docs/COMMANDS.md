@@ -181,7 +181,7 @@ progress, random mode can only be started from the USB console or the page.
 | Command | What it does |
 |---|---|
 | `#PRESUME` | release the E-STOP |
-| `#PCLEARFAULT` | ask for the latched faults to be cleared (`FAULT=clear_requested`) |
+| `#PCLEARFAULT` | ask for the latched faults to be cleared (`FAULT=clear_requested`), a driver fault included: the next move switches the drivers on and reads the driver again |
 | `#PSC` | lifter calibration: raises and homes the head first if needed, then measures travel between the switch closings, the minimum powers and the braking table (`CAL stored: …`) |
 | `#PROTARYTEST[<n>]` | rotary test over n turns (1-10, default 3): measures ticks per revolution and the switch arc, then homes. Raises to the top first if needed |
 | `#PUNLOCK` / `#PLOCK` | bench unlock (saved; the board boots unlocked) / lock again |

@@ -53,7 +53,9 @@ class LifterModel {
     // ---- fault injection ----
     void setJammed(bool j) { jammed_ = j; }
     void setEncoderFrozen(bool f) { encoderFrozen_ = f; }
-    void setDiagFor(int ms) { diagMs_ = ms; }
+    // DIAG low for `ms`. cutsDrive: the driver really is off meanwhile (outputs High-Z, as after a
+    // latched over-current or an undervoltage); else only the line reads low and the motor still runs.
+    void setDiagFor(int ms, bool cutsDrive = false) { diagMs_ = ms; diagCuts_ = cutsDrive; }
     void setPosition(double ticks) { pos_ = ticks; shaft_ = mastSign() * ticks; vel_ = 0; moving_ = false; encoder_ = static_cast<Ticks>(std::floor(shaft_)); }
     void setParams(const LifterParams& p) { p_ = p; }
     const LifterParams& params() const { return p_; }
@@ -73,6 +75,7 @@ class LifterModel {
 
     // Advance one millisecond under `cmd`. `driversEnabled` false = outputs float (coast).
     void step(BridgeCommand cmd, bool driversEnabled) {
+        if (diagCuts_ && diagMs_ > 0) driversEnabled = false;      // the driver has switched its outputs off
         bool driving = driversEnabled && cmd.mode == Bridge::Drive && cmd.duty != 0 && !jammed_;
         double d = driving ? std::fabs(cmd.duty) / 1000.0 : 0.0;
         int dir = driving ? (cmd.duty > 0 ? 1 : -1) : 0;
@@ -143,6 +146,7 @@ class LifterModel {
     double window_[kWin] = {};
     int wIdx_ = 0;
     int diagMs_ = 0;
+    bool diagCuts_ = false;
     double impactTop_ = 0, impactBottom_ = 0;
     int hardStopHits_ = 0;
 };
