@@ -657,3 +657,98 @@ TEST(reviewD4_a_held_lifter_jog_stops_when_the_override_ends) {
     for (int i = 0; i < 6000; ++i) { if (i % 500 == 0) g.queue.jogKeepalive(g.hal.nowMs()); g.runMs(1); lowest = std::min(lowest, g.hal.lifter.position()); }
     CHECK(lowest > 225);                                        // stopped above the safe-spin height with the head turned
 }
+
+// ---------------------------------------------------------------- full-travel direction (2026-12)
+// Found by Travis Cook (DroidNet) reading v4, December 2026: a full-travel seek picked its
+// direction from the count, so ":PP0" could drive the mast UP to the top switch and ":PP100" DOWN
+// to the bottom one. A full-travel seek now goes the way of the switch it is going to.
+
+// The ESP32's pulse counter starts at 0 wherever the mast is. The simulator's encoder starts at the
+// mast's true height, so a test that powers up partway must zero the count itself, or it tests a
+// board that does not exist (boot_mid_travel_permits_only_up_until_referenced missed this).
+static void powerUpPartway(Rig& g, double pos) { g.hal.lifter.setPosition(pos); g.hal.setEncoder(Axis::Lifter, 0); g.boot(); }
+
+// Run until idle; the lowest and highest the simulated mast itself reached on the way.
+struct MastSpan { double lo, hi; };
+static MastSpan runWatchingMast(Rig& g, int maxMs) {
+    MastSpan s{g.hal.lifter.position(), g.hal.lifter.position()};
+    for (int i = 0; i < maxMs; ++i) {
+        g.stepOnce();
+        double p = g.hal.lifter.position(); if (p < s.lo) s.lo = p; if (p > s.hi) s.hi = p;
+        if (i > 5 && g.sup.activeJob() == JobKind::None && g.queue.size() == 0) break;
+    }
+    return s;
+}
+
+// ":PP0" (or ":PP100") exactly as the sequencer turns it into a request.
+static void sendPP(Rig& g, const char* text) {
+    Command els[Sequencer::kMaxElements]; char bad[32]; XorShiftRandom rng{3};
+    int n = Sequencer::parseChain(text, els, Sequencer::kMaxElements, bad, sizeof bad);
+    CHECK_EQ(n, 1);
+    MotionRequest r; CHECK(buildRequest(els[0], 450, rng, r));            // gregConfig travel
+    CHECK(r.kind == JobKind::LifterSeek); CHECK_EQ(r.c, 1);              // full travel: ends on a switch
+    r.source = ReqSource::Test; g.queue.push(r);
+}
+
+TEST(pp0_after_power_up_partway_is_refused_not_a_rise) {
+    // The count starts at 0, so a seek to 0 was not "below the count": the policy let it through
+    // and the seek, choosing by the count, drove the mast from 200 to the top switch.
+    Rig g(gregConfig());
+    powerUpPartway(g, 200);
+    CHECK(g.sup.lifter().confidence == LifterConfidence::Unknown);
+    sendPP(g, ":PP0");
+    MastSpan s = runWatchingMast(g, 3000);
+    const Event* e = g.last(Ev::Refused);
+    CHECK(e != nullptr); if (e) CHECK_EQ(e->b, static_cast<int32_t>(Reason::LifterUnknown));
+    CHECK_EQ(g.hal.driveWrites(), 0u);
+    CHECK(s.hi < 200.5);
+    // ":PH" is the way down from here: up to the top switch to learn where it is, then down
+    g.req(JobKind::SafeLower); runWatchingMast(g, 30000);
+    CHECK(g.hal.lifter.bottomLimit());
+    CHECK(g.sup.lifter().confidence == LifterConfidence::Known);
+}
+
+TEST(pp0_with_the_count_at_or_below_0_and_the_bottom_switch_open_goes_down) {
+    // A known count at 0 or below while the bottom switch is open is a count that is off, not a
+    // mast that is down: ":PP0" goes down to the switch, never up to the top.
+    for (Ticks count : {0, -5}) {
+        Rig g(gregConfig());
+        g.hal.lifter.setPosition(0); g.boot(); g.runMs(50);
+        g.hal.lifter.setPosition(25); g.hal.setEncoder(Axis::Lifter, count); g.runMs(600);
+        CHECK(g.sup.lifter().confidence == LifterConfidence::Known); CHECK(!g.hal.lifter.bottomLimit());
+        sendPP(g, ":PP0");
+        MastSpan s = runWatchingMast(g, 20000);
+        CHECK(s.hi < 26);
+        CHECK(g.hal.lifter.bottomLimit());
+        CHECK(g.snap().lastResult == JobResult::DoneLimit);
+    }
+}
+
+TEST(pp100_with_the_count_past_the_top_and_the_top_switch_open_goes_up) {
+    // The mirror: a count a few ticks past the top (the coast past the switch's closing point) with
+    // the switch since released sent ":PP100" all the way down to the bottom switch.
+    Rig g(gregConfig());
+    g.hal.lifter.setPosition(450); g.boot(); g.runMs(50);
+    g.hal.lifter.setPosition(440); g.hal.setEncoder(Axis::Lifter, 455); g.runMs(600);
+    CHECK(g.sup.lifter().confidence == LifterConfidence::Known); CHECK(!g.hal.lifter.topLimit());
+    sendPP(g, ":PP100");
+    MastSpan s = runWatchingMast(g, 20000);
+    CHECK(s.lo > 439);
+    CHECK(g.hal.lifter.topLimit());
+    CHECK(g.snap().lastResult == JobResult::DoneLimit);
+}
+
+TEST(policy_full_travel_goes_the_way_of_its_switch) {
+    CHECK_EQ(lifterSeekDirection(0, 0, true), -1);          // :PP0 with the count at 0: down
+    CHECK_EQ(lifterSeekDirection(-5, 0, true), -1);         // ...or below it
+    CHECK_EQ(lifterSeekDirection(455, 450, true), 1);       // :PP100 with the count past the top: up
+    CHECK_EQ(lifterSeekDirection(300, 0, true), -1);
+    CHECK_EQ(lifterSeekDirection(100, 450, true), 1);
+    CHECK_EQ(lifterSeekDirection(300, 100, false), -1);     // to a height: toward it
+    CHECK_EQ(lifterSeekDirection(100, 300, false), 1);
+    PolicyContext c; c.safeSpinTicks = 225; c.lifter.confidence = LifterConfidence::Unknown;
+    Decision d = checkLifterSeek(c, 0, 0, true);
+    CHECK(d.verdict == Verdict::Refuse); CHECK(d.reason == Reason::LifterUnknown);   // a descent from an unknown height
+    CHECK(checkLifterSeek(c, 0, 450, true).ok());           // up is fine
+    CHECK(checkLifterSeek(c, 0, 0).ok());                   // a step to where the count already is: no move, nothing to refuse
+}

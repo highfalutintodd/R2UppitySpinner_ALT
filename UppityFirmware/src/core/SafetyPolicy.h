@@ -107,12 +107,24 @@ inline Decision gateCommon(const PolicyContext& c) {
     return d;
 }
 
-// Lifter seek from `current` to `target` ticks.
-inline Decision checkLifterSeek(const PolicyContext& c, Ticks current, Ticks target) {
+// Which way a lifter seek moves: +1 up, -1 down. The policy and the seek both use this, so what
+// the policy judges is the move the motor makes. A full-travel seek ends on a switch (its targets
+// are 0 and the travel), so its way is the way to that switch, never what the count says: to 0 it
+// goes down, to the top it goes up. A count at or below 0 with the bottom switch open is a count
+// that is off (after a power-up away from both switches it starts at 0), not a mast that is down.
+// Choosing by the count sent ":PP0" up to the top switch and ":PP100" down to the bottom one
+// (found by Travis Cook reading v4, 2026-12). A seek to a height goes toward it.
+inline int lifterSeekDirection(Ticks current, Ticks target, bool fullTravel) {
+    if (fullTravel) return target <= 0 ? -1 : 1;
+    return target >= current ? 1 : -1;
+}
+
+// Lifter seek from `current` to `target` ticks (fullTravel: to the switch at that end).
+inline Decision checkLifterSeek(const PolicyContext& c, Ticks current, Ticks target, bool fullTravel = false) {
     Decision d = gateCommon(c);
     if (!d.ok()) return d;
     if (c.lifterFault) { d.verdict = Verdict::Refuse; d.reason = Reason::DiagFault; return d; }
-    if (target < current) {
+    if (lifterSeekDirection(current, target, fullTravel) < 0) {
         if (c.lifter.confidence == LifterConfidence::Unknown) { d.verdict = Verdict::Refuse; d.reason = Reason::LifterUnknown; return d; }
         if (alignedForDescent(c) || c.overrideLive) return d;
         // the head may be turned and the count is not trusted: no floor can be placed (D1)

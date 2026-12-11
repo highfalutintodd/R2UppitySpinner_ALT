@@ -9,6 +9,14 @@
   Going down, braking and the rotary keep the 2 ms rule. Found on a tester's board: the lift test
   ended `DRIVER_FAULT` 5 ms into every upward start, on a board that lifted fine on v3 (which never
   acted on the driver's fault line).
+- `:PP0` never drives the mast up. After a power-up away from both switches the board's count
+  starts at 0, so a seek to 0 was not "below the count": it was let through and run upward, all
+  the way to the top switch. It is now refused until a switch has been reached, like every other
+  move down from an unknown height (`:PH` rises to the top first, then lowers). The same rule
+  covers a count that has drifted to 0 or below with the bottom switch open (`:PP0` goes down to
+  the switch) and its mirror, a count past the top with the top switch open, which sent `:PP100`
+  all the way down. A run to a switch now always goes toward that switch. Found by Travis Cook
+  (DroidNet) reading the v4 code.
 - Clear fault (`#PCLEARFAULT`, Rescue → Clear fault) now clears a driver fault that was still
   there after its off-and-on check; before, only a restart did.
 - New log lines: `DIAG lifter read low while rising at …` once per move it happens in, and, when

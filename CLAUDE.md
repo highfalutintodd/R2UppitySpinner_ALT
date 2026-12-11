@@ -74,7 +74,7 @@ arduino-cli compile --profile uppity UppityFirmware # ESP32, core 3.3.4 pinned i
 ```
 Profile `uppity` = `esp32:esp32:esp32:PartitionScheme=min_spiffs,FlashSize=4M`. Baseline at
 Phase 0: 314 KB of 1,966,080 (15 %); end of Phase 1 bench: 381 KB (19 %); Phase 2: 408 KB; Phase 3 (WiFi): 1,139 KB (57 %);
-Phase 4 (full page, 24 KB gzipped): 1,176 KB (59 %); code review 2026-10: 1,181,615 B (60 %); Phase 5 (mesh + WCB_Client 1.17.1): 1,225,487 B (62 %); AP-name fix 2026-10-24: 1,225,495 B; mesh pacing + hints: 1,227,167 B. Paths under this repo
+Phase 4 (full page, 24 KB gzipped): 1,176 KB (59 %); code review 2026-10: 1,181,615 B (60 %); Phase 5 (mesh + WCB_Client 1.17.1): 1,225,487 B (62 %); AP-name fix 2026-10-24: 1,225,495 B; mesh pacing + hints: 1,227,167 B; `:PP0` never rises (2026-12-11, on beta.2-test1): 1,230,507 B. Paths under this repo
 contain spaces: always quote them. `arduino-cli` 1.5.1 is installed via Homebrew; the ESP32
 core 3.3.4 is installed; Apple Silicon needs Rosetta 2 for arduino-cli's `ctags` (installed
 2026-09-19). Todd flashes from the Terminal app with the three commands at the top of

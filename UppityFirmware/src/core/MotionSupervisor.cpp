@@ -360,13 +360,17 @@ int MotionSupervisor::startStep(const Step& s, const TickInputs& in) {
             if ((s.c & 2) && lifter_.confidence == LifterConfidence::Known) return 0;    // skip: already referenced (a STALE count is re-referenced at the top)
             Ticks target = clampv<Ticks>(s.a, 0, travel());
             if (programKind_ == JobKind::SafeLower && target == 0) emit(Ev::LightKit, 1, 0, 0, in.nowMs);   // lights off before lowering
-            Decision d = checkLifterSeek(c, in.lifterTicks, target);
+            // One direction for the policy and the motor: a full-travel seek goes the way of its
+            // switch whatever the count says (":PP0" after a power-up partway, with the count at 0,
+            // was let through as "not below the count" and then driven up to the top switch).
+            int dir = lifterSeekDirection(in.lifterTicks, target, (s.c & 1) != 0);
+            Decision d = checkLifterSeek(c, in.lifterTicks, target, (s.c & 1) != 0);
             if (!d.ok()) { refuse(s, d.reason, programId_, in); return -1; }
             bool clamped = d.verdict == Verdict::Clamp;
-            if (clamped) { emit(Ev::SeekClamped, target, d.value, static_cast<int32_t>(d.reason), in.nowMs); target = d.value; }
-            int dir = target >= in.lifterTicks ? 1 : -1;
+            if (clamped) { emit(Ev::SeekClamped, target, d.value, static_cast<int32_t>(d.reason), in.nowMs); target = d.value; }   // a descent clamped stays a descent
             SeekParams p;
             p.target = target;
+            p.dir = static_cast<int8_t>(dir);
             p.speed = floorSpeed(static_cast<Throttle>(s.b), dir);
             p.minPower = floorSpeed(1, dir);
             p.approachPower = cfg_.approachPower > 0 ? cfg_.approachPower : pctToThrottle(prof_->defaultSeekBottomPowerPct);

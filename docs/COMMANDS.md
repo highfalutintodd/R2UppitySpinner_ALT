@@ -98,7 +98,9 @@ except the rescue override, as the last point says.
   Every rotation (`:PA`, `:PD`, `:PR`, `#PROTARYTEST`) first raises the mast to the top when it is
   not above that height.
 - **With the lifter position unknown, only upward moves are allowed.** At power-up off a switch the
-  position is unknown; `:PP100` or `:PH` references it.
+  position is unknown; `:PP100` or `:PH` references it. `:PP0` is refused until then (it never
+  goes up instead), so `:PH` is the way down after such a power-up: it rises to the top switch
+  first, then lowers.
 - A new move interrupts a running seek, rotation, spin, jog or nudge. A home, a rotary test and a
   calibration always finish first.
 - The 60-second rescue override (`#POVERRIDE`) relaxes the descent rule, and lets the rescue jog turn
@@ -114,7 +116,7 @@ Speeds and powers are percent. `R` in place of a number picks a random value whe
 
 | Command | Arguments | What it does |
 |---|---|---|
-| `:PP<pct>[,<speed>]` | height 0-100 % of travel; speed 0-100, or `R` (30-100). Omitted or 0 = full power for the motor profile; below `#PMINUP`/`#PMINDOWN` it is raised to that floor | Lift to that height. `:PP0` and `:PP100` run all the way to the switch |
+| `:PP<pct>[,<speed>]` | height 0-100 % of travel; speed 0-100, or `R` (30-100). Omitted or 0 = full power for the motor profile; below `#PMINUP`/`#PMINDOWN` it is raised to that floor | Lift to that height. `:PP0` and `:PP100` run all the way to the switch: `:PP0` only ever goes down, `:PP100` only ever up |
 | `:PPR[,<speed>]` | as above | Lift to a random height 0-100 % |
 | `:PH[<speed>]` | speed 0-100, no comma (`:PH50`) | Safe lower: rises to the top first if the position is unknown or not trusted (or the head may be turned low), measures ticks/rev if never measured, homes the head unless it is already home, switches the light kit off, then lowers to the bottom switch. Use it to put the periscope away |
 | `:PA<deg>[,<speed>][,<max>]` | any angle (taken as 0-359); speed 0-100 or `R` (40-100), default `#PROTARYMIN`; max 0-100 or `R`, default = speed | Turn to that angle by the shortest way. On a long move it runs at `max` and slows to `speed` over the last half turn. Homes first if home is not known; measures ticks/rev first if unknown. `:PA0` homes (always with the visible settle) |

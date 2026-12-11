@@ -89,6 +89,7 @@ struct SeekParams {
     Throttle approachPower = 300;   // soft-approach floor (profile seek-bottom power)
     Throttle minPower = 0;          // profile/tuned minimum reliable power; 0 = approachPower
     bool     fullTravel = false;    // seeking to a limit: ignore the encoder target
+    int8_t   dir = 0;               // +1 up / -1 down, from lifterSeekDirection(); 0 = toward the target
     BrakeTable brake;               // the calibration's braking times for this direction (none = brake on the mark)
     Ticks    floorTicks = kNoFloor; // descending with the head maybe turned: come to REST at or above this (the safe-spin height)
     const LifterMotorProfile* prof = nullptr;
@@ -117,8 +118,7 @@ class LifterSeek {
 
     void start(const SeekParams& p, Ticks current, Ms now) {
         p_ = p;
-        dir_ = p.target >= current ? 1 : -1;
-        if (p.target == current) dir_ = p.fullTravel ? 1 : 1;
+        dir_ = p.dir != 0 ? p.dir : (p.target >= current ? 1 : -1);   // a full-travel seek: the way to its switch
         start_ = current; startMs_ = now;
         distance_ = absl(p.target - current);
         lastTicks_ = current; lastMoveMs_ = now;
