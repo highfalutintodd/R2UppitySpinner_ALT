@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (test build 4.0.0-beta.2-test1, 2026-10-25)
+## 4.0.0-beta.2 — 2026-12-12 (pre-release for testers)
+
+Settings are kept: update from the page (Setup → Firmware). No new settings, no re-commissioning.
 
 **Fixed**
 - A lifter driver that reports a fault (its DIAG line low) while the lifter is driven up no
@@ -21,6 +23,13 @@
   there after its off-and-on check; before, only a restart did.
 - New log lines: `DIAG lifter read low while rising at …` once per move it happens in, and, when
   the drivers switch off, how often each driver's line read low with them on.
+
+**Diagnostics**
+- The board logs every device joining and leaving its own network, with WiFi's reason code in
+  plain words and the free memory at that moment. `#PSTATUS` has a `MEM=` line (free, lowest since
+  boot, largest block), the Diagnostics page shows free and lowest memory, and the log says
+  `MEM low` the first time the lowest drops below 16, 8 and 4 KB. For a phone that loses the
+  board's network while the mesh is on: send `#PSTATUS` before restarting.
 
 ## 4.0.0-beta.1 — 2026-10-24 (pre-release for testers)
 

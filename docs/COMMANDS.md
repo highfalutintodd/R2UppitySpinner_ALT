@@ -1,6 +1,6 @@
 # Uppity Spinner ALT 4.0 — serial commands
 
-For firmware 4.0.0-beta.1 (the v4 rewrite). Everything here is taken from the firmware source:
+For firmware 4.0.0-beta.2 (the v4 rewrite). Everything here is taken from the firmware source:
 `UppityFirmware/src/core/Parser.h` (the grammar), `Settings.h` (the setting keys),
 `src/arduino/Console.cpp` (what each `#P` command does and prints) and `MeshProtocol.h` (the mesh).
 On the board, `#PHELP` prints the short list.
@@ -169,7 +169,7 @@ progress, random mode can only be started from the USB console or the page.
 | Command | Prints |
 |---|---|
 | `#PSTATE` | four lines: `STATE=` (state, lifter count/travel and %, its confidence, rotary ticks and degrees, home confidence, ticks/rev); `LIMITS=` (switches, driver diagnostics, faults, E-STOP and its source, override seconds left, alignment); `JOB=` (running and last job with result); `SEQ=` (chain, random, light, inputs, flash) |
-| `#PSTATUS` | version and build, uptime, serial settings and dropped lines, the I2C expander, WiFi, mesh |
+| `#PSTATUS` | version and build, uptime, serial settings and dropped lines, the I2C expander, WiFi, free memory (`MEM=`), mesh |
 | `#PCAL` | the lifter calibration: `CAL=` (travel, minimum powers, profile), `CALUP`/`CALDOWN` (speed and coast per 5 % power step), `CALREST`, `CALBRAKE` |
 | `#PCONFIG` | every setting as a `#P<KEY>=<value>` line, then `#PSSID=`, `#PMESHMAC=`, which passwords are set, and the stored sequences. Paste it back to restore a board. A ticks/rev that was never confidently measured is written as `#PROTARYTPR=0`, so a restore measures it again |
 | `#P<KEY>` | one setting with its help text, e.g. `#PSAFESPIN` |
