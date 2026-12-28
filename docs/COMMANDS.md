@@ -1,6 +1,6 @@
 # Uppity Spinner ALT 4.0 — serial commands
 
-For firmware 4.0.0-beta.2 (the v4 rewrite). Everything here is taken from the firmware source:
+For firmware 4.0.0-beta.3 (the v4 rewrite). Everything here is taken from the firmware source:
 `UppityFirmware/src/core/Parser.h` (the grammar), `Settings.h` (the setting keys),
 `src/arduino/Console.cpp` (what each `#P` command does and prints) and `MeshProtocol.h` (the mesh).
 On the board, `#PHELP` prints the short list.
@@ -118,7 +118,7 @@ Speeds and powers are percent. `R` in place of a number picks a random value whe
 |---|---|---|
 | `:PP<pct>[,<speed>]` | height 0-100 % of travel; speed 0-100, or `R` (30-100). Omitted or 0 = full power for the motor profile; below `#PMINUP`/`#PMINDOWN` it is raised to that floor | Lift to that height. `:PP0` and `:PP100` run all the way to the switch: `:PP0` only ever goes down, `:PP100` only ever up |
 | `:PPR[,<speed>]` | as above | Lift to a random height 0-100 % |
-| `:PH[<speed>]` | speed 0-100, no comma (`:PH50`) | Safe lower: rises to the top first if the position is unknown or not trusted (or the head may be turned low), measures ticks/rev if never measured, homes the head unless it is already home, switches the light kit off, then lowers to the bottom switch. Use it to put the periscope away |
+| `:PH[<speed>]` | speed 0-100, no comma (`:PH50`) | Safe lower: rises to the top first if the position is unknown or not trusted (or the head may be turned low), measures ticks/rev if never measured, homes the head unless nothing has turned it since its last home, switches the light kit off, then lowers to the bottom switch. Use it to put the periscope away |
 | `:PA<deg>[,<speed>][,<max>]` | any angle (taken as 0-359); speed 0-100 or `R` (40-100), default `#PROTARYMIN`; max 0-100 or `R`, default = speed | Turn to that angle by the shortest way. On a long move it runs at `max` and slows to `speed` over the last half turn. Homes first if home is not known; measures ticks/rev first if unknown. `:PA0` homes (always with the visible settle) |
 | `:PAR[,<speed>][,<max>]` | as above | Turn to a random angle 0-359 |
 | `:PD<deg>[,<speed>][,<max>]` | -36000 to 36000 degrees (100 turns); speed and max as `:PA` | Turn by that many degrees from where the head is, several turns if asked |
@@ -256,7 +256,7 @@ import may take over some of your v3 numbers.
 | `ROTARYTPR` | 0, 1000-50000 | 0 | rotary ticks per revolution in tenths (11855 = 1185.5); setting it marks it measured; 0 = measure on the next rotary move | |
 | `HOMEOFFSET` | -600 to 600 | 0 | ticks from the switch centre to the visual home | |
 | `HOMEPARK` | 0-2 | 1 | 0 the arc centre; 1 against the sweep (v3's spot); 2 with the sweep | |
-| `SOFTHOME` | 0/1 | 0 | 1 = the last approach of a home runs slow and steady, for a head with play in its drive (on trial) | |
+| `SOFTHOME` | 0/1 | 0 | 1 = the last approach of a home runs slow and steady, for a head with play in its drive (README, Troubleshooting); center the head again after turning it on | |
 | `WIGGLE` | 0-20 | 2 | degrees of the first swing of the settle wiggle; 0 = none | |
 | `MINUP` | 0-100 | 0 | % lowest lifter power going up; 0 = calibrated or profile | |
 | `MINDOWN` | 0-100 | 0 | % lowest lifter power going down; 0 = calibrated or profile | |

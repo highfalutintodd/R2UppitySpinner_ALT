@@ -619,7 +619,12 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       { k: 'ROTARYMIN', label: 'Lowest rotary power', type: 'num', min: 10, max: 100, unit: '%' },
       { k: 'HOMEPARK', label: 'Where home parks', type: 'sel', opts: [[0, 'Switch arc centre (by count)'], [1, 'First contact, against the sweep (v3)'], [2, 'First contact, with the sweep']] },
       { k: 'WIGGLE', label: 'Settle wiggle before parking', type: 'num', min: 0, max: 20, unit: '°', help: '0 = none.' },
-      { k: 'SOFTHOME', label: 'Gentle finish when homing', type: 'sel', opts: onOff, help: 'A slow, steady last approach, for a head with play in its drive. On trial.' },
+      { k: 'SOFTHOME', label: 'Gentle finish when homing', type: 'sel', opts: onOff, help: 'Turn this on if the head sometimes comes down off center.',
+        more: ['Most rotary drives have a little play between the motor and the head. When the motor stops quickly, the head can swing on through that play and rest a few degrees off, while the board thinks it is home.',
+          'To check: with the periscope still, turn the head gently by hand, without forcing it. If it moves a few degrees each way before it feels firm, that is play.',
+          'With this on, the last bit of every home is slow and steady, so the head stays put. A home takes about half a second longer.',
+          'The head will rest a little to one side of where it did before. Home it at the top, look straight down before you lower it, and center it with Home offset, a few ticks at a time.',
+          'Off by default: so far it has been proven on one droid.'] },
       { k: 'HOMEOFFSET', label: 'Home offset', type: 'num', min: -600, max: 600, unit: 'ticks', help: 'Where the head looks straight, from the switch.' },
       { k: 'DEBUG', label: 'Verbose motion log', type: 'sel', opts: onOff },
     ],
@@ -663,7 +668,8 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     else if (f.type === 'num') input = '<input id="in-' + f.k + '" type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '">';
     else input = '<input id="in-' + f.k + '" type="' + (f.type === 'secret' ? 'password' : 'text') + '" maxlength="' + f.max + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
     d.innerHTML = '<label class="fl" for="in-' + f.k + '">' + esc(f.label) + '</label><div class="row">' + input + (f.unit ? '<span class="unit">' + esc(f.unit) + '</span>' : '') +
-      '<button id="sv-' + f.k + '">Save</button></div>' + (f.help ? '<div class="note">' + esc(f.help) + '</div>' : '') + '<div class="fst" id="st-' + f.k + '" aria-live="polite"></div>';
+      '<button id="sv-' + f.k + '">Save</button></div>' + (f.help ? '<div class="note">' + esc(f.help) + '</div>' : '') +
+      (f.more ? '<details class="note"><summary>What is this, and do I need it?</summary>' + f.more.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</details>' : '') + '<div class="fst" id="st-' + f.k + '" aria-live="polite"></div>';
     const inp = d.querySelector('#in-' + f.k), btn = d.querySelector('#sv-' + f.k);
     inp.addEventListener('input', () => { inp.dataset.dirty = '1'; });
     btn.addEventListener('click', () => saveField(f, inp, btn));

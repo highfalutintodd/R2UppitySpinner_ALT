@@ -110,22 +110,6 @@ closed after every one, no slip, no refusal. Mast at the top, offset -3.
 **Next:** Droid Bench `2026-12-28-uppity-gentle-finish-trim`: `SOFTHOME` 1, offset -10, look at the top, first lowering as its own step, then
 eight drops. After that: the dome back on, a long random run, and the default for other builders.
 
-### Trim and first lowerings, same day (test5, dome off): passed
-
-Droid Bench `2026-12-28-uppity-gentle-finish-trim`, all six steps passed, log `2026-12-28_153550_…gentle-finish-video.txt`.
-`#PSOFTHOME1`, offset -10: home at the top looked lined up, first lowering at half speed went in clean. By eye -10 was a hair
-counter-clockwise, so Todd set **`#PHOMEOFFSET-7`** (one step of the card's fine trim). Then one more lowering and the eight drops
-(turns to 90/270/45/315/180/0 and two 3 s spins each way, four lowerings at half speed and four at full): **10 of 10 homes parked
-with the switch closed, 10 of 10 lowerings clean, no `HOME FAILED`, no refusal**, every landing looked centered to Todd.
-Motor rest after the park with -7: -12 to -18 ticks from zero (nine homes). `#PCONFIG` at the end: `SOFTHOME=1`, `HOMEOFFSET=-7`.
-Droid settings now: soft home on, offset -7.
-
-Not yet seen: the dome on, a long random run with turns and spins between lowerings. Still before release: the `HOME PARKED`
-"last move" field (`DONE OVERSHOOT` on on-target homes), the lead overcorrection (3-4 approaches), and whether `SOFTHOME` becomes
-the default.
-
-**Next:** Droid Bench `2026-12-28-uppity-soft-home-dome-on` (dome on, watched random run).
-
 ### First lowering with the soft approach, same day (test5, dome off): passed
 
 Droid Bench `2026-12-28-uppity-gentle-finish-trim`, log `2026-12-28_153550_2026-12-28-uppity-gentle-finish-video.txt`. Offset -10 homed
@@ -135,3 +119,37 @@ In the log: 10 of 10 homes with the switch closed, motor 19-20 ticks past the sw
 refusal, clamp, fault or failed home.
 
 **Next:** Droid Bench `2026-12-28-uppity-dome-on-random`: dome on, one slow drop, 25 minutes of random medium.
+
+### Dome on, 25 minutes of random medium, same day (test5): passed
+
+Droid Bench `2026-12-28-uppity-dome-on-random`, log `2026-12-28_170647_2026-12-28-uppity-dome-on-random.txt`. All six steps marked good, no
+notes: no touch or scrape seen or heard. `SOFTHOME=1`, `HOMEOFFSET=-7`. The whole log:
+
+- 65 homes, all with the switch closed at rest; motor 17-21 ticks past the switch (53 of 65 at 18-19). No failed home.
+- 160 turns or spins, 157 descents, 145 of them below the safe-spin height; none of those came after a turn without a home.
+- No refusal, clamp, stall, fault or E-STOP. Each driver's DIAG line read low once for 1 ms (below the 2 ms rule, no effect).
+- 37 homes needed one approach, 24 two or three, 4 all four; 2.3 s on average, 3.8 s at most. The switch's edge was met within 6 ticks
+  of the park's, against a slip limit of 8.
+
+Compare October (beta.1, 22 minutes, 125 descents): one lens scrape. No scrape in 145 low descents is good evidence, not proof, for a
+miss that rare. The off-center fault itself is measured by the films above.
+
+### iPhone joins without the sign-in window, same day (test5): passed
+
+Droid Bench `2026-12-28-uppity-iphone-popup-2`, same log from line 8064 (`VERSION=4.0.0-beta.3-test5 build 0a883d33`). Todd joined
+`R2Uppity-1390` from the iPhone three times, once after Forget This Network: no window opened by itself, the phone stayed joined,
+and `http://192.168.4.1` opened the page in Safari. The log shows four join / leave cycles from the same phone, each with an
+address, no fault. Lowest free memory during it 53 KB (96 KB before the page loads): fine, but the lowest seen on this board.
+Not yet tried: an Android phone, Windows, Firefox (same fix, `core/NetProbe.h`). Sabé's C6 has the same behaviour and could take the same change.
+
+### iPhone check and 4.0.0-beta.3, 2026-12-28
+
+- Droid Bench `2026-12-28-uppity-iphone-popup-2` (test5): all three steps passed. The iPhone joined several times with no sign-in
+  window and stayed on; the page opened by hand.
+- **4.0.0-beta.3**, build `4c795972`, 1,234,187 B, 252 host tests: test5 plus a log-field tidy, the page's explanation of the gentle
+  finish, and docs. Installed over USB on Todd's droid: settings and calibration identical, no faults, on the mesh. No motion run on
+  this exact build at the time of release; the motion code is test5's.
+- Gentle finish off by default. In the simulator it also works at 250 and 400 ticks/rev (0.9-1.2° with 3.8° of play, no failed
+  homes); not tried on such a rotary.
+- WCB: 7.2.1 is current and older clients keep working. Its channel sync can move the mesh without this board (vendored library
+  1.17.1; 1.19.0 added it). Moving to 1.20.x is a job of its own.

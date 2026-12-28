@@ -547,6 +547,8 @@ class RotaryHome {
                 finish(StepOutcome::failed(JobResult::Failed, Reason::NotRepeatable, pos)); return pending_;
             }
         }
+        // On the mark: the log's "last move" is for a home that is not (it used to name the settle wiggle before the park).
+        if (p_.homeOffset != 0 || p_.soft) { if (absl(pos - offTarget_) <= settleTol()) res_.lastMoveResult = res_.lastMoveReason = 0; }
         finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_;
     }
     // The direction of the home's last approach: the park's creep onto the arc, or the wiggle's

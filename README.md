@@ -8,7 +8,7 @@ ReelTwo library or any of the original code. It runs on the same board with the 
 every `:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé
 buttons, WCB stored commands and DroidNet buttons carry over.
 
-> **4.0.0-beta.2 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
+> **4.0.0-beta.3 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
 > lifter, Sabé and three WCBs. It has not yet run on a 6.3:1 or IA-Parts lifter, or on anyone
 > else's rotary. If you test it, please report what happened (see
 > [Reporting a problem](#reporting-a-problem)). For an event where you cannot afford surprises,
@@ -229,6 +229,10 @@ a board number nothing else uses, save, and restart. From a WCB's console, `;W5:
 `:PP100` to board 5. On WCB 7.0.1, a `?STOP` typed on a WCB stays on that WCB; use `;W5&ESTOP` to
 stop the periscope.
 
+**WCB firmware 7.1 and later** can move the whole mesh to another channel by itself (`?CHSYNC`, on by
+default). The periscope does not follow. If it drops off the mesh after such a move, set **Setup → Mesh →
+Mesh channel** to the WCBs' new channel and restart, or send `?CHSYNC,OFF` to every WCB.
+
 ---
 
 ## What changed from v3
@@ -279,6 +283,18 @@ home WiFi. With the mesh on, the board is never on your home WiFi.
 [drolsen r2-periscope-lighting](https://github.com/drolsen/r2-periscope-lighting) sketch, set
 `COMTYPE = 0` (ABC mode) in `PeriscopeLightsCode.ino`. The board drives the light kit over the
 parallel A/B/C pins only.
+
+**The head sometimes comes down off center.** Most rotary drives have a little play between the motor and the head. When the motor stops quickly, the head can swing on through that play and rest a few degrees off, while the board, which counts the motor, thinks it is home. To check, turn the head gently by hand with the periscope still, without forcing it: if it moves a few degrees each way before it feels firm, that is play.
+
+Turn on **Setup → Tuning → Gentle finish when homing** (`#PSOFTHOME1`). The last bit of every home is then slow and steady, so the head stays where the motor puts it; a home takes about half a second longer. The head will rest a little to one side of where it did before, so center it again:
+
+1. Raise the mast and home the head at the top (`:PP100`, then `:PA0`). Look straight down before you lower it.
+2. If it is not centered, change **Home offset** (`#PHOMEOFFSET`) a few ticks at a time, home it again at the top, and look again. On a 1,185-tick rotary about 3 ticks is one degree; on a 250-tick one a single tick is about a degree and a half. One direction is plus and the other minus; which is which depends on your wiring.
+3. Lower it slowly the first time (`:PH50`), watching it all the way with a finger on the E-STOP.
+
+It is off by default because it has been proven on one droid so far: there, filmed from above, the head's resting spot went from varying over 4.5 degrees to 0.7. If you try it, please report how it went.
+
+**The log says `HOME FAILED NOT_REPEATABLE` and the mast stays up.** The motor's count said the head was home, and the home switch did not agree. Nothing is lowered on a home like that. Try `:PA0` again; if it keeps happening, look for a slipping coupler or a loose home switch.
 
 **The head brushes the dome opening on the way down.** The board only lowers a head it has just homed, but "home" is where the home switch closes, and most rotary gearboxes allow a couple of degrees of slop. If your opening leaves very little room, centre home in it: with the periscope down, look at the gap on each side of the lens, then shift home a few ticks at a time with `#PHOMEOFFSET` (about 3 ticks per degree on a 1,185-tick rotary). After each change, home the head at the top and look before you lower it.
 
