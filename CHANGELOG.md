@@ -1,5 +1,33 @@
 # Changelog
 
+## 4.0.0-beta.3 (in progress)
+
+Settings are kept: update from the page (Setup → Firmware).
+
+**Fixed**
+- `#PHOMEOFFSET` now moves the head by the ticks you give it, small values included. Before, an
+  offset of up to about one degree (3 ticks on a 1,185-tick rotary) never moved the head at all, and
+  an offset against the park's approach lost its first couple of degrees to the gearbox play. The
+  head now backs off past the offset spot and comes at it from the same side as the park every time,
+  and the spot is measured from where the home switch closed rather than from where the park happened
+  to coast to, so it lands in the same place home after home. An offset of 0 parks exactly as before.
+  Found centring the lens in a tight pie-panel opening (bench 2026-12-12).
+
+- Random mode and `:PH` no longer skip the home because the head is merely close to it (within 10
+  degrees, or anywhere on the closed switch). The home is skipped only when nothing has turned the
+  head since the last one; before, a head several degrees off center could be lowered as it was.
+- Joining the board's WiFi no longer opens the page in the iPhone's sign-in window. The phone asks
+  whether there is internet, the board now says yes, and the phone just connects. Open the page in
+  the browser yourself: `http://192.168.4.1`. (Android, Windows and Firefox questions are answered too.)
+- A home now has to be confirmed by the home switch. When the count says the head is well onto a wide
+  switch and the switch reads open at rest, the home fails and the mast is not lowered on it. Before, a
+  count that had slipped against the head could lower a turned head.
+
+**Added**
+- `#PSOFTHOME1` (off by default, on trial): a home ends with one slow, steady approach, so that a head
+  with play in its drive does not swing on when the motor stops. It comes again if it stops off the
+  mark, and checks on the way in that the home switch is still where the count says.
+
 ## 4.0.0-beta.2 — 2026-12-12 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No new settings, no re-commissioning.

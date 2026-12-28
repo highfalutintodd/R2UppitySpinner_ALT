@@ -54,6 +54,7 @@ TEST(settings_registry_set_get_format) {
     CHECK(!k->set(s, 500));                             // below 100 ticks/rev
     k = findSettingKey("TRAVEL", 6); CHECK(k->set(s, 1150)); CHECK(!k->set(s, 50)); CHECK(k->set(s, 0));
     k = findSettingKey("HOMEPARK", 8); CHECK(k->set(s, 2)); CHECK(!k->set(s, 3));
+    k = findSettingKey("SOFTHOME", 8); CHECK(k != nullptr); CHECK_EQ(k->get(s), 0); CHECK(k->set(s, 1)); CHECK(!k->set(s, 2)); CHECK(toMotionConfig(s, Calibration()).rotary.softHome);
     k = findSettingKey("DRIVESIGN", 9); CHECK(k->set(s, 1)); CHECK(!k->set(s, 0));
     CHECK(findSettingKey("BOGUS", 5) == nullptr);
     // every key formats as "#PKEY=<int>" and re-applies cleanly

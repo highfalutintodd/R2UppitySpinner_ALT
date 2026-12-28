@@ -142,6 +142,52 @@ class RotarySpin {
     StepOutcome pending_;
 };
 
+// ---------------------------------------------------------------- soft approach
+//
+// One continuous move that never goes fast: the throttle is steered to hold a slow, steady speed, up to
+// the normal floor to break away and well below it once the motor runs. Filmed homes on Todd's droid
+// (2026-12-28, 49 of them): where the motor arrived slowly (up to ~0.16 ticks/ms) the head rested
+// within 1 degree of where the count said; at the usual 0.2-0.26 it swung on through the 4 degrees of play
+// in the drive and rested anywhere in it. One-tick pulses are no substitute: they moved the count five
+// ticks and the head not at all.
+class RotarySoftMove {
+  public:
+    static constexpr float kSpeedPerRev = 0.10f / 1185.f;     // ticks/ms per tick/rev: a turn in about 12 s
+    static constexpr Ms    kAdjustMs = 5, kStallMs = 700;
+    static constexpr Throttle kLeast = 120;                   // bottom of the driver's usable PWM band
+    void start(Ticks target, int dir, Ticks lead, Throttle floor, const RotaryCharacterisation* rc, Ticks pos, Ms now) {
+        target_ = target; dir_ = dir; lead_ = lead; floor_ = floor; rc_ = rc; last_ = pos; lastMs_ = adjMs_ = now; period_ = 0;
+        float tpr = rc && rc->ticksPerRev > 0 ? rc->ticksPerRev : 1185.f;
+        want_ = static_cast<Ms>(1.f / (kSpeedPerRev * tpr) + 0.5f); if (want_ < 4) want_ = 4;      // ms per tick
+        thr_ = clampv<Throttle>(static_cast<Throttle>(floor / 2), kLeast, floor);
+    }
+    // Running until it brakes for the target; Done then (the caller waits for rest), Failed on a stall.
+    StepResult step(Ticks pos, Ms now, BridgeCommand& out) {
+        if ((target_ - pos) * dir_ <= lead_) { out = brakeCmd(); return StepResult::Done; }
+        if (pos != last_) {
+            Ticks n = absl(pos - last_); Ms per = static_cast<Ms>(elapsed(now, lastMs_) / n);
+            period_ = period_ == 0 ? per : static_cast<Ms>((period_ + per) / 2); last_ = pos; lastMs_ = now;
+        }
+        Ms since = elapsed(now, lastMs_);
+        if (since >= kStallMs) { out = brakeCmd(); return StepResult::Failed; }
+        Ms per = period_ == 0 || since > period_ ? (since > 0 ? since : 1) : period_;              // no tick yet: at least this slow
+        bool slow = period_ == 0 || per > want_;
+        if (elapsed(now, adjMs_) >= kAdjustMs) {
+            adjMs_ = now;
+            thr_ = clampv<Throttle>(static_cast<Throttle>(slow ? thr_ + 8 : thr_ - (per * 2 < want_ ? 40 : 15)), kLeast < floor_ ? kLeast : floor_, floor_);
+        }
+        if (!slow && per * 2 < want_) { out = brakeCmd(); return StepResult::Running; }             // more than twice too fast: brake, not just less push
+        out = driveCmd(static_cast<Throttle>((rc_ ? rc_->driveSign : 1) * dir_ * thr_));
+        return StepResult::Running;
+    }
+  private:
+    Ticks target_ = 0, lead_ = 0, last_ = 0;
+    int dir_ = 1;
+    Throttle floor_ = 400, thr_ = 200;
+    const RotaryCharacterisation* rc_ = nullptr;
+    Ms lastMs_ = 0, adjMs_ = 0, period_ = 0, want_ = 10;
+};
+
 // ---------------------------------------------------------------- home sweep
 
 struct RotaryHomeParams {
@@ -151,6 +197,7 @@ struct RotaryHomeParams {
     Ticks tpr = 0;                  // 0 = unknown
     int   sweepDir = 1;             // tick direction of the sweep
     Ticks homeOffset = 0;           // park here (relative to the arc centre) once settled on the switch
+    bool  soft = false;             // make the last approach a RotarySoftMove, with no one-tick steps after it
 };
 
 struct HomeResult {
@@ -167,7 +214,8 @@ struct HomeResult {
 
 class RotaryHome {
   public:
-    enum class Phase : uint8_t { Idle, Pass1, Pass1Brake, Sweep, EdgeBrake, ReverseBrake, Settle, Nudge, Offset, ParkBack, ParkIn, Finished };
+    enum class Phase : uint8_t { Idle, Pass1, Pass1Brake, Sweep, EdgeBrake, ReverseBrake, Settle, Nudge, Offset, ParkBack, ParkIn, Finished, OffsetBack, OffsetWalk };
+    // (OffsetBack and OffsetWalk come after Finished so the phase numbers in old logs keep their meaning.)
     static constexpr Ms    kParkRestMs = 60;
     static constexpr Ms    kParkRestMaxMs = 400;
     static constexpr Ms    kParkMaxMs = 6000;
@@ -185,9 +233,12 @@ class RotaryHome {
     static constexpr Ticks kMaxClosedTravel = 40;
     static constexpr int   kNoMovePulsesStall = 12;
     static constexpr Ticks kUnknownSweepLimit = 2000;
+    static constexpr Ticks kJudgeZoneTicks = 30, kJudgeMarginTicks = 5;   // when the switch may overrule the count (conclude)
+    static constexpr int   kSoftRetries = 3;
+    static constexpr int   kOffsetBackoffDeg = 6;     // how far past the offset spot the head backs off before coming at it (2-3 deg of gearbox play, plus coast)
 
     void start(const RotaryHomeParams& p, Ticks current, Ms now) {
-        p_ = p; res_ = HomeResult{}; sweepDir_ = p.sweepDir ? p.sweepDir : 1;
+        p_ = p; res_ = HomeResult{}; softTries_ = 0; sweepDir_ = p.sweepDir ? p.sweepDir : 1; parkHit_ = false;
         step_ = p.tpr > 0 ? clampv<Ticks>(p.tpr / 180, 2, 1 << 20) : 4;
         limit_ = p.tpr > 0 ? p.tpr * 5 / 4 : kUnknownSweepLimit;
         pulseMs_ = kPulseMinMs;
@@ -206,6 +257,7 @@ class RotaryHome {
     StepOutcome step(const TickInputs& in, BridgeCommand& out) {
         Ticks pos = in.rotaryTicks; Ms now = in.nowMs; StepOutcome o; out = brakeCmd();
         if (phase_ == Phase::Finished) return pending_;
+        switchNow_ = in.homeSwitch;
         if (universalExit(in, in.rotaryDiag, o)) { finish(o); return pending_; }
         switch (phase_) {
             case Phase::Pass1: {
@@ -325,7 +377,7 @@ class RotaryHome {
                     return StepOutcome::running();
                 }
                 if (!parkHit_) {
-                    if (in.homeSwitch) { parkHit_ = true; out = brakeCmd(); parkRestStart_ = now; return StepOutcome::running(); }
+                    if (in.homeSwitch) { parkHit_ = true; parkEdge_ = pos; out = brakeCmd(); parkRestStart_ = now; return StepOutcome::running(); }
                     StepOutcome m = move_.step(in, out);
                     if (m.result != StepResult::Running) { out = brakeCmd(); res_.contact = false; return settled(pos, now); }   // crossed the bound with no closure
                     return StepOutcome::running();
@@ -337,15 +389,85 @@ class RotaryHome {
                 res_.zero = pos; res_.contact = in.homeSwitch;
                 return settled(pos, now);
             }
-            // Pass 3c: the head is on the switch; park it where it looks straight.
-            case Phase::Offset: {
+            // Pass 3c: the head is on the switch; move it to where it looks straight (#PHOMEOFFSET).
+            // Bench 2026-12-12 (Todd's 1,185-tick rotary): this used to be one move with a one-degree
+            // arrival window, so an offset of 1-3 ticks never moved at all ("ALREADY_THERE"), and an
+            // offset against the park's approach first had to take up the gearbox play, so the head
+            // turned less than the count said. Now the head backs off past the offset spot and comes
+            // at it from the same side as the park, the long part continuous and aimed short by the
+            // coast just measured, the last few ticks walked one at a time.
+            case Phase::OffsetBack: {
                 StepOutcome m = move_.step(in, out);
                 if (m.result != StepResult::Running) {
                     out = brakeCmd(); moveActive_ = false;
-                    if (m.result != StepResult::Done || m.reason != Reason::TargetReached) { res_.lastMoveResult = static_cast<uint8_t>(m.jobResult); res_.lastMoveReason = static_cast<uint8_t>(m.reason); }
-                    finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero));
+                    if (m.result != StepResult::Done) { noteOffsetMove(m); finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_; }
+                    Ticks over = (pos - moveTarget_) * moveDir_;           // the coast of a floor-speed move, measured here
+                    offCoast_ = (over > 0 ? over : 0) + offExtra_;
+                    beginOffsetIn(pos, now);
                 }
                 return StepOutcome::running();
+            }
+            case Phase::Offset: {
+                if (p_.soft) {
+                    if (in.homeSwitch && !softSeen_) { softSeen_ = true; softSlip_ = parkHit_ ? absl(pos - parkEdge_) : 0; }   // the same edge the park met: still in the same place?
+                    if (!softBraked_) {
+                        StepResult r = soft_.step(pos, now, out);
+                        if (r == StepResult::Failed) { finish(StepOutcome::failed(JobResult::Stalled, Reason::Stall, pos)); return pending_; }
+                        if (r == StepResult::Done) { softBraked_ = true; softStill_ = pos; softStillMs_ = now; }
+                        return StepOutcome::running();
+                    }
+                    if (pos != softStill_) { softStill_ = pos; softStillMs_ = now; }
+                    if (elapsed(now, softStillMs_) < kParkRestMs) return StepOutcome::running();
+                    // At rest. On the mark (a tick either way) it is done; otherwise back off and come again,
+                    // braking earlier or later by the miss. Never nudged: a nudge moves the count, not the head.
+                    Ticks past = (pos - offTarget_) * offDir_;
+                    enter(Phase::OffsetWalk, now);                         // phase 13 in the log: where this approach stopped
+                    softRest_ = true;
+                    // The switch's edge has moved in the count: the count slipped against the head, and "on the
+                    // mark" means nothing. The next approach starts from a fresh look at the switch, or the home fails.
+                    if (softSeen_ && softSlip_ > slipTicks()) {
+                        if (softTries_ >= kSoftRetries) { finish(StepOutcome::failed(JobResult::Failed, Reason::NotRepeatable, pos)); return pending_; }
+                        ++softTries_; softRest_ = false; beginPark(pos, now); return StepOutcome::running();
+                    }
+                    if (absl(past) > 1) softLead_ = clampv<Ticks>(softLead_ + past, -2, 20);
+                    softAgain_ = absl(past) > 1 && softTries_ < kSoftRetries;
+                    return StepOutcome::running();
+                }
+                StepOutcome m = move_.step(in, out);
+                if (m.result != StepResult::Running) {
+                    out = brakeCmd(); moveActive_ = false;
+                    if (m.result != StepResult::Done) { noteOffsetMove(m); finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_; }
+                    pauseUntil_ = now + kInterMoveMs;
+                    enter(Phase::OffsetWalk, now);
+                }
+                return StepOutcome::running();
+            }
+            case Phase::OffsetWalk: {
+                if (softRest_) {
+                    softRest_ = false;
+                    if (softAgain_) { ++softTries_; beginOffset(pos, now); return StepOutcome::running(); }
+                    return conclude(pos);
+                }
+                if (moveActive_) {
+                    StepOutcome m = move_.step(in, out);
+                    if (m.result != StepResult::Running) {
+                        out = brakeCmd(); moveActive_ = false; pauseUntil_ = now + kInterMoveMs;
+                        if (m.result != StepResult::Done) { noteOffsetMove(m); finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_; }
+                    }
+                    return StepOutcome::running();
+                }
+                if (static_cast<int32_t>(now - pauseUntil_) < 0) return StepOutcome::running();
+                Ticks rem = (offTarget_ - pos) * offDir_;
+                if (rem > 0) {                                               // short of it: walk the rest a tick at a time
+                    if (offWalked_) return conclude(pos);   // the walk ended short (step budget): keep what it reached
+                    offWalked_ = true; startOffsetWalk(pos, now); return StepOutcome::running();
+                }
+                if (-rem > 1 && !offRetried_) {                              // coasted past it: back off and come at it once more
+                    offRetried_ = true; offExtra_ += -rem;               // it coasts further than measured: lead by that much more
+                    beginOffset(pos, now); return StepOutcome::running();
+                }
+                if (-rem > settleTol()) { res_.lastMoveResult = static_cast<uint8_t>(JobResult::Done); res_.lastMoveReason = static_cast<uint8_t>(Reason::Overshoot); }
+                return conclude(pos);
             }
             default: return StepOutcome::running();
         }
@@ -361,6 +483,7 @@ class RotaryHome {
     void enter(Phase ph, Ms now) { phase_ = ph; phaseMs_ = now; phaseChanged_ = true; }
     void finish(StepOutcome o) { pending_ = o; phase_ = Phase::Finished; phaseChanged_ = true; }
     Ticks degTicks() const { return p_.tpr > 0 ? clampv<Ticks>(p_.tpr / 360, 1, 1 << 20) : 3; }
+    Ticks slipTicks() const { return p_.tpr > 0 ? clampv<Ticks>(p_.tpr * 5 / 720, 4, 1 << 20) : 8; }   // 2.5 degrees; good homes in the logs: 0-4 ticks of 1185
     Ticks settleTol() const { return p_.tpr > 0 ? clampv<Ticks>(p_.tpr / 360, 2, 1 << 20) : 4; }   // one degree
     void startSettleMove(Ticks target, Ticks tol, Ticks pos, Ms now, bool allowFlip = false) {
         RotaryMoveParams m; m.rc = p_.rc; m.floor = p_.floor; m.speed = p_.floor; m.maxSpeed = p_.floor; m.target = target;
@@ -385,9 +508,83 @@ class RotaryHome {
         enter(Phase::Settle, now);
     }
     StepOutcome settled(Ticks pos, Ms now) {
-        if (p_.homeOffset != 0) { startSettleMove(res_.zero + p_.homeOffset, settleTol(), pos, now, true); enter(Phase::Offset, now); return StepOutcome::running(); }
+        if (p_.homeOffset != 0 || (p_.soft && p_.rc && p_.rc->parkOnLeadingEdge && parkHit_)) {
+            offDir_ = finalApproachDir();
+            // Measure the offset from where the switch closed under the park's creep, plus the
+            // average coast past it, not from wherever this park happened to stop: the coast
+            // scatters by a few ticks (bench 2026-12-12: 10 to 13), the closing point much less.
+            // The frame follows, so the head reads 0 degrees at the offset spot. Offset 0 keeps the
+            // plain park spot, as before.
+            if (p_.rc && p_.rc->parkOnLeadingEdge && parkHit_) {
+                Ticks c = (pos - parkEdge_) * offDir_;
+                if (c >= 0 && c <= 4 * clampv<Ticks>(res_.arc, 10, 200)) {
+                    parkCoastQ4_ = parkCoastN_ == 0 ? c * 16 : (parkCoastQ4_ * 3 + c * 16) / 4;   // running mean, recent homes weigh most
+                    if (parkCoastN_ < 255) ++parkCoastN_;
+                    res_.zero = parkEdge_ + offDir_ * ((parkCoastQ4_ + 8) / 16);
+                }
+            }
+            offTarget_ = res_.zero + p_.homeOffset;
+            offCoast_ = coast_; offExtra_ = 0; offRetried_ = false; softRest_ = false;
+            beginOffset(pos, now);
+            if (phase_ != Phase::Finished) return StepOutcome::running();
+            return pending_;
+        }
+        return conclude(pos);
+    }
+    // Done, if the switch agrees. The count can turn without the head (short one-tick pulses do that on
+    // Todd's drive), and then "home" is only a number: on 2026-12-28 a trial dance that walked its last
+    // ticks left the head 14-18 degrees off, the count said home, the board lowered it, and it caught
+    // under the lifter frame. The switch was open at rest after all 11 of those homes, and closed after
+    // all 43 good ones in the logs. So where the count puts the head well inside a contact zone known to
+    // be wide, and the park itself had just rested on a closed switch, it must still read closed; if not, the home failed and nothing may come down on it.
+    // (A switch that conducts only while moving may honestly rest open, and a large offset may park outside it: not judged.)
+    StepOutcome conclude(Ticks pos) {
+        if (p_.rc && p_.rc->parkOnLeadingEdge && parkHit_) {
+            Ticks width = res_.arc > p_.rc->contactArcTicks ? res_.arc : static_cast<Ticks>(p_.rc->contactArcTicks);
+            Ticks depth = (pos - parkEdge_) * finalApproachDir();
+            bool parkedOnIt = res_.contact; res_.contact = switchNow_;      // the log's "rest contact" is now the final rest
+            if (parkedOnIt && width >= kJudgeZoneTicks && depth >= kJudgeMarginTicks && depth <= width - 2 * kJudgeMarginTicks && !switchNow_) {
+                finish(StepOutcome::failed(JobResult::Failed, Reason::NotRepeatable, pos)); return pending_;
+            }
+        }
         finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_;
     }
+    // The direction of the home's last approach: the park's creep onto the arc, or the wiggle's
+    // final swing along the sweep. The offset move ends coming the same way, so the gearbox play
+    // sits on the same side after every home.
+    int finalApproachDir() const {
+        if (p_.rc && p_.rc->parkOnLeadingEdge) return sweepDir_ * (p_.rc->parkApproach > 0 ? 1 : -1);
+        return sweepDir_;
+    }
+    void beginOffset(Ticks pos, Ms now) {
+        // Always from a backed-off spot, even when the offset lies ahead: walking on from the park
+        // spot carries the park's own scatter (the switch stops it within a tick or two), while a
+        // fresh approach by count lands on the same tick every time.
+        offWalked_ = false;
+        Ticks back = clampv<Ticks>(degTicks() * kOffsetBackoffDeg, 12, 1 << 20) + (offCoast_ > 0 ? offCoast_ : 0);
+        moveTarget_ = offTarget_ - offDir_ * back; moveDir_ = -offDir_;
+        startSettleMove(moveTarget_, 0, pos, now);
+        enter(Phase::OffsetBack, now);
+    }
+    void beginOffsetIn(Ticks pos, Ms now) {
+        if (p_.soft) {
+            softBraked_ = false; softSeen_ = switchNow_; softSlip_ = 0; soft_.start(offTarget_, offDir_, softLead_, p_.floor, p_.rc, pos, now);
+            enter(Phase::Offset, now); return;
+        }
+        Ticks lead = clampv<Ticks>(offCoast_, 0, 4 * degTicks()) + 1;   // brake this far short; the coast carries it most of the rest
+        Ticks aim = offTarget_ - offDir_ * lead;
+        if ((aim - pos) * offDir_ <= 0) { pauseUntil_ = now; enter(Phase::OffsetWalk, now); return; }
+        startSettleMove(aim, 0, pos, now);
+        enter(Phase::Offset, now);
+    }
+    void startOffsetWalk(Ticks pos, Ms now) { startWalk(offTarget_, pos, now); }
+    void startWalk(Ticks target, Ticks pos, Ms now) {              // one tick at a time all the way
+        Ticks rem = absl(target - pos);
+        RotaryMoveParams m; m.rc = p_.rc; m.floor = p_.floor; m.speed = p_.floor; m.maxSpeed = p_.floor; m.target = target;
+        m.fudge = 0; m.stopDist = 0; m.halfRev = p_.tpr > 0 ? p_.tpr / 2 : 590; m.allowFlip = false; m.stallMs = 400; m.stepBelow = rem + 1;
+        move_.start(m, pos, now); moveActive_ = true;
+    }
+    void noteOffsetMove(const StepOutcome& m) { res_.lastMoveResult = static_cast<uint8_t>(m.jobResult); res_.lastMoveReason = static_cast<uint8_t>(m.reason); }
     void beginPark(Ticks pos, Ms now) {
         parkStartMs_ = now; parkStartTicks_ = pos; parkBackTries_ = 0; parkHit_ = false; parkMoveStarted_ = false;
         parkLastTicks_ = pos; parkLastMoveMs_ = now;
@@ -470,6 +667,18 @@ class RotaryHome {
     bool parkHit_ = false, parkMoveStarted_ = false;
     int sweepDir_ = 1, noMove_ = 0, nWiggle_ = 0, wiggleIdx_ = 0, nudgeN_ = 0, nudgeDir_ = 1, nudgeFlips_ = 0, deepen_ = 0;
     Ticks lastContactPos_ = 0;
+    Ticks offTarget_ = 0, offCoast_ = 0, parkEdge_ = 0;
+    Ticks parkCoastQ4_ = 0;          // mean park coast past the closing, x16; kept across homes (not reset by start())
+    uint8_t parkCoastN_ = 0;
+    Ticks offExtra_ = 0;             // added to the measured coast after an approach that still coasted past
+    int offDir_ = 1;
+    bool offRetried_ = false, offWalked_ = false, switchNow_ = false;
+    RotarySoftMove soft_;
+    bool softBraked_ = false, softRest_ = false, softAgain_ = false, softSeen_ = false;
+    Ticks softSlip_ = 0;
+    int softTries_ = 0;
+    Ticks softLead_ = 1, softStill_ = 0;      // the lead is learned, and kept across homes
+    Ms softStillMs_ = 0;
     bool driving_ = true, sawClosure_ = false, lastRaw_ = false, phaseChanged_ = false, moveActive_ = false;
     StepOutcome pending_;
 };

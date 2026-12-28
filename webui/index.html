@@ -619,6 +619,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       { k: 'ROTARYMIN', label: 'Lowest rotary power', type: 'num', min: 10, max: 100, unit: '%' },
       { k: 'HOMEPARK', label: 'Where home parks', type: 'sel', opts: [[0, 'Switch arc centre (by count)'], [1, 'First contact, against the sweep (v3)'], [2, 'First contact, with the sweep']] },
       { k: 'WIGGLE', label: 'Settle wiggle before parking', type: 'num', min: 0, max: 20, unit: '°', help: '0 = none.' },
+      { k: 'SOFTHOME', label: 'Gentle finish when homing', type: 'sel', opts: onOff, help: 'A slow, steady last approach, for a head with play in its drive. On trial.' },
       { k: 'HOMEOFFSET', label: 'Home offset', type: 'num', min: -600, max: 600, unit: 'ticks', help: 'Where the head looks straight, from the switch.' },
       { k: 'DEBUG', label: 'Verbose motion log', type: 'sel', opts: onOff },
     ],

@@ -183,6 +183,10 @@ class MotionSupervisor {
     Throttle rotaryFloor() const { return pctToThrottle(cfg_.rotary.minPowerPct); }
     Throttle floorSpeed(Throttle speed, int dir) const;
     bool rotaryReferenced() const { return rotary_.confidence == HomeConfidence::Latched || rotary_.confidence == HomeConfidence::SwitchLive || rotary_.confidence == HomeConfidence::Stale; }
+    // "Home if needed" may be skipped. Not the same question as rotaryIsHome (within 10 degrees, or anywhere
+    // on the closed switch): that is the safety limit for a descent, and using it here lowered heads up to
+    // 10 degrees off center without homing them (found 2026-12-28).
+    bool homeStillGood(const PolicyContext& c) const { return freshHome_ && rotaryIsHome(c); }
     bool rotaryHomeKnown() const { return rotary_.confidence == HomeConfidence::Latched || rotary_.confidence == HomeConfidence::SwitchLive; }
     bool isRotaryJob(JobKind k) const { return k == JobKind::RotaryAbsolute || k == JobKind::RotaryRelative || k == JobKind::RotarySpin || k == JobKind::RotaryJog || k == JobKind::RotaryHome || k == JobKind::RotaryCharacterise; }
     bool isPreemptible(JobKind k) const { return k == JobKind::RotarySpin || k == JobKind::RotaryJog || k == JobKind::LifterCreep; }
@@ -246,6 +250,7 @@ class MotionSupervisor {
     bool clearFaultReq_ = false;
     std::atomic<bool> setHomeReq_{false};
     bool turnedSinceHome_ = false;        // the head was off home above the safe height (or turned below it) since its last home
+    bool freshHome_ = false;              // the head rests where the last completed home (or "set home here") left it: no turn since
     bool alignmentSuspect_ = false;       // turnedSinceHome_ while below the safe height (or clamp-held): what the page and the log show
     bool jogByOverride_ = false;          // the running jog was allowed only because the override was on (D4)
     bool clampHold_ = false;              // a creep came to rest at the safe-spin height with the head turned (SafetyPolicy clampHeld)

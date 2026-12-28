@@ -21,13 +21,12 @@ STEPS = ["not started", "profile", "wiring check", "lift test", "rotary", "calib
 PROFILES = ["Pololu 4757 (6.3:1, original)", "Pololu 4751 (19:1, high-torque)", "IA-Parts"]
 
 def todd():
-    return {"MOTOR": 1, "INVERT": 1, "TRAVEL": 1137, "SAFESPIN": 878, "ROTARYTPR": 11850, "HOMEOFFSET": 0, "HOMEPARK": 1, "WIGGLE": 2,
+    return {"MOTOR": 1, "INVERT": 1, "TRAVEL": 1137, "SAFESPIN": 878, "ROTARYTPR": 11850, "HOMEOFFSET": 0, "SOFTHOME": 0, "HOMEPARK": 1, "WIGGLE": 2,
             "MINUP": 50, "MINDOWN": 50, "APPROACH": 0, "EXPERT": 0, "DRIFT": 5, "ROTARYMIN": 40, "ROTARYOFF": 0, "DRIVESIGN": -1,
             "AGGRESSION": 1, "ID": 0, "BAUD": 9600, "DEDUP": 750, "DEBUG": 0, "CMDTX": 0, "LIFTERNC": 0, "ROTARYNC": 0, "WIFI": 1,
             "APCHANNEL": 1, "THEME": 0, "RANDOMLIGHT": 7, "COMMISSIONED": 2,
             "MESHQTY": 0, "MESHID": 0, "MESHCHAN": 1, "MESHCRC": 1, "MESHHB": 10, "MESH": 0}
-RANGES = {"MOTOR": (0, 2), "INVERT": (0, 1), "TRAVEL": (0, 5000), "SAFESPIN": (0, 5000), "ROTARYTPR": (0, 50000), "HOMEOFFSET": (-600, 600),
-          "HOMEPARK": (0, 2), "WIGGLE": (0, 20), "MINUP": (0, 100), "MINDOWN": (0, 100), "APPROACH": (0, 100), "EXPERT": (0, 1), "DRIFT": (0, 20),
+RANGES = {"MOTOR": (0, 2), "INVERT": (0, 1), "TRAVEL": (0, 5000), "SAFESPIN": (0, 5000), "ROTARYTPR": (0, 50000), "HOMEOFFSET": (-600, 600),           "SOFTHOME": (0, 1), "HOMEPARK": (0, 2), "WIGGLE": (0, 20), "MINUP": (0, 100), "MINDOWN": (0, 100), "APPROACH": (0, 100), "EXPERT": (0, 1), "DRIFT": (0, 20),
           "ROTARYMIN": (10, 100), "ROTARYOFF": (0, 1), "DRIVESIGN": (-1, 1), "AGGRESSION": (0, 2), "ID": (0, 255), "BAUD": (1200, 921600),
           "DEDUP": (0, 5000), "DEBUG": (0, 1), "CMDTX": (0, 1), "LIFTERNC": (0, 1), "ROTARYNC": (0, 1), "WIFI": (0, 1), "APCHANNEL": (1, 13),
           "THEME": (0, 1), "RANDOMLIGHT": (0, 8), "COMMISSIONED": (0, 2),
@@ -281,7 +280,7 @@ class Sim:
         if line == "#PSTATUS": say("VERSION=4.0.0-beta.1 build %s\nWIFI=ap \"R2Uppity-SIM0\" 192.168.4.1 clients=1 home=WordNet up 127.0.0.1" % self.build); return
         if line == "#PCONFIG":
             say("CONFIG=begin v4.0.0-beta.1 schema=5 (every #P line below can be pasted back)")
-            for k in ["MOTOR", "INVERT", "TRAVEL", "SAFESPIN", "ROTARYTPR", "HOMEOFFSET", "HOMEPARK", "WIGGLE", "MINUP", "MINDOWN", "APPROACH", "EXPERT", "DRIFT", "ROTARYMIN", "ROTARYOFF", "DRIVESIGN", "AGGRESSION", "ID", "BAUD", "DEDUP", "DEBUG", "CMDTX", "LIFTERNC", "ROTARYNC", "WIFI", "APCHANNEL", "THEME", "RANDOMLIGHT", "COMMISSIONED"]:
+            for k in ["MOTOR", "INVERT", "TRAVEL", "SAFESPIN", "ROTARYTPR", "HOMEOFFSET", "SOFTHOME", "HOMEPARK", "WIGGLE", "MINUP", "MINDOWN", "APPROACH", "EXPERT", "DRIFT", "ROTARYMIN", "ROTARYOFF", "DRIVESIGN", "AGGRESSION", "ID", "BAUD", "DEDUP", "DEBUG", "CMDTX", "LIFTERNC", "ROTARYNC", "WIFI", "APCHANNEL", "THEME", "RANDOMLIGHT", "COMMISSIONED"]:
                 say("#P%s=%d" % (k, self.cfg[k]))
             say("#PSSID=%s\nINFO=PASS set, APPASS default (passwords are never printed)\nSEQ=none stored\nCONFIG=end travel_in_use=%d (#PTRAVEL)" % (self.strings["SSID"], self.travel())); return
         if line == "#PCLEARFAULT": self.faults = 0; say("FAULT=clear_requested"); return

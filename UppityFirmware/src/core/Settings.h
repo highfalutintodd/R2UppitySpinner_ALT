@@ -19,7 +19,7 @@
 //     their default when an older blob is loaded; nothing is ever moved or retyped.
 namespace uppity {
 
-constexpr uint16_t kSettingsSchema = 5;
+constexpr uint16_t kSettingsSchema = 6;
 
 struct Settings {
     // ---- 4-byte ----
@@ -58,7 +58,9 @@ struct Settings {
     uint8_t  cmdTx = 0;              // echo responses on the command UART TX (GPIO0, only if wired)
     uint8_t  randomLight = 0;        // schema 2: light kit while random mode runs; 0 leave alone, 1-7 that mode, 8 shuffle per action; off when it ends
     uint8_t  commissionStep = 0;     // schema 4: commissioning progress (CommissionFlow::Step); 0 not started, 8 complete
-    uint8_t  reserved[34] = {};      // zero; new fields are carved from here
+    uint8_t  retiredTakeUp = 0;      // schema 6: a trial setting in 4.0.0-beta.3-test2/3 only, removed as unsafe; always 0, do not reuse
+    uint8_t  softHome = 0;           // schema 6: 1 = slow, steady last approach of a home (play in the rotary drive)
+    uint8_t  reserved[32] = {};      // zero; new fields are carved from here
     // ---- schema 3 (phase 3, networking): appended past the 80-byte prefix; 1-byte types only ----
     char     staSsid[33] = {};       // home network to join; empty = access point only
     char     staPass[65] = {};
@@ -106,6 +108,7 @@ inline void sanitize(Settings& s) {
     if (s.commissioned > 2) s.commissioned = 0;
     if (s.randomLight > 8) s.randomLight = 0;
     if (s.commissionStep > 8) s.commissionStep = 0;
+    s.retiredTakeUp = 0; s.softHome = s.softHome ? 1 : 0;
     s.staSsid[sizeof s.staSsid - 1] = '\0'; s.staPass[sizeof s.staPass - 1] = '\0'; s.apPass[sizeof s.apPass - 1] = '\0';
     if (std::strlen(s.apPass) < 8) std::snprintf(s.apPass, sizeof s.apPass, "Astromech");   // WPA2 refuses shorter
     s.wifiEnabled = s.wifiEnabled ? 1 : 0;
@@ -285,7 +288,7 @@ inline MotionConfig toMotionConfig(const Settings& s, const Calibration& c) {
     m.rotary.minPowerPct = s.rotaryMinPct; m.rotary.driveSign = s.driveSign;
     m.rotary.homeOffsetTicks = s.homeOffsetTicks;
     m.rotary.parkOnLeadingEdge = s.homePark != 0; m.rotary.parkApproach = s.homePark == 2 ? 1 : -1;
-    m.rotary.settleWiggleDeg = s.wiggleDeg;
+    m.rotary.settleWiggleDeg = s.wiggleDeg; m.rotary.softHome = s.softHome != 0;
     m.rotaryDisabled = s.rotaryDisabled != 0;
     m.commissioned = s.commissioned != 0;
     m.driftPct = s.driftPct;
@@ -325,6 +328,7 @@ inline const SettingKey kSettingKeys[] = {
     { "SAFESPIN",   [](const Settings& s) { return (int32_t)s.safeSpinTicks; },   [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 5000)) return false; s.safeSpinTicks = (uint16_t)v; return true; }, "ticks above which the head may turn; 0 = top only" },
     { "ROTARYTPR",  [](const Settings& s) { return (int32_t)(s.ticksPerRev * 10.f + 0.5f); }, [](Settings& s, int32_t v) { if (v != 0 && !setkey::inRange(v, 1000, 50000)) return false; s.ticksPerRev = v / 10.f; s.tprConfident = v ? 1 : 0; return true; }, "rotary ticks per rev in tenths (11855 = 1185.5); 0 = measure" },
     { "HOMEOFFSET", [](const Settings& s) { return (int32_t)s.homeOffsetTicks; }, [](Settings& s, int32_t v) { if (!setkey::inRange(v, -600, 600)) return false; s.homeOffsetTicks = (int16_t)v; return true; }, "ticks from the switch centre to the visual home" },
+    { "SOFTHOME",   [](const Settings& s) { return (int32_t)s.softHome; },        [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 1)) return false; s.softHome = (uint8_t)v; return true; }, "0/1 slow, steady last approach of a home, for a head with play in its drive" },
     { "HOMEPARK",   [](const Settings& s) { return (int32_t)s.homePark; },        [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 2)) return false; s.homePark = (uint8_t)v; return true; }, "0 arc centre; 1 against the sweep (v3); 2 with the sweep" },
     { "WIGGLE",     [](const Settings& s) { return (int32_t)s.wiggleDeg; },       [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 20)) return false; s.wiggleDeg = (uint8_t)v; return true; }, "degrees, first swing of the settle wiggle; 0 = none" },
     { "MINUP",      [](const Settings& s) { return (int32_t)s.minPowerUpPct; },   [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 100)) return false; s.minPowerUpPct = (uint8_t)v; return true; }, "% lowest lifter power going up; 0 = calibrated/profile" },

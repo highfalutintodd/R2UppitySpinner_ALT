@@ -32,6 +32,8 @@ struct RotaryParams {
     double phantomPerMsDriving = 0.0;
     double phantomPerMsIdle = 0.0;
     bool   invertedWiring = false;
+    double headFriction = 0.0;        // with play: a head let go by a braking shaft runs on and slows by this much per ms (ticks/ms^2); 0 = stops dead
+    int    deadPulseMs = 0;           // a drive burst shorter than this moves the count but not the shaft (Todd's drive, filmed 2026-12-28)
     double backlashTicks = 0.0;       // play between shaft and head: head moves only once the shaft has crossed it
 };
 
@@ -41,6 +43,7 @@ class RotaryModel {
 
     void setJammed(bool j) { jammed_ = j; }
     void setEncoderFrozen(bool f) { encoderFrozen_ = f; }
+    void slipCount(int ticks) { phantom_ += ticks; }        // the count moves, the head does not
     void setDiagFor(int ms) { diagMs_ = ms; }
     void setSwitchStuckClosed(bool s) { stuck_ = s; }
     void setSwitchDisconnected(bool d) { disconnected_ = d; }
@@ -88,10 +91,14 @@ class RotaryModel {
             if (!driving && std::fabs(vel_) < 0.002) { vel_ = 0; moving_ = false; }
         }
         if (jammed_) vel_ = 0;
+        burst_ = driving ? burst_ + 1 : burst_;
+        if (!driving && !moving_) { if (burst_ > 0 && burst_ < p_.deadPulseMs) { double t = std::round(shaft_ - burstFrom_); shaft_ -= t; phantom_ += static_cast<Ticks>(t); } burst_ = 0; burstFrom_ = shaft_; }
         shaft_ += vel_;
         double half = p_.backlashTicks / 2.0;
-        if (shaft_ - pos_ > half) pos_ = shaft_ - half;          // the head is dragged once the play is used up
-        else if (shaft_ - pos_ < -half) pos_ = shaft_ + half;
+        headVel_ = std::fabs(headVel_) > p_.headFriction ? headVel_ - std::copysign(p_.headFriction, headVel_) : 0;
+        pos_ += headVel_;
+        if (shaft_ - pos_ > half) { pos_ = shaft_ - half; headVel_ = p_.headFriction > 0 ? vel_ : 0; }          // the head is dragged once the play is used up
+        else if (shaft_ - pos_ < -half) { pos_ = shaft_ + half; headVel_ = p_.headFriction > 0 ? vel_ : 0; }
         travelled_ += std::fabs(vel_);
         updateSwitch();
 
@@ -122,11 +129,12 @@ class RotaryModel {
     }
     RotaryParams p_;
     Rng rng_;
-    double pos_ = 0, shaft_ = 0, vel_ = 0, travelled_ = 0;
+    double pos_ = 0, shaft_ = 0, vel_ = 0, headVel_ = 0, travelled_ = 0;
     bool moving_ = false, jammed_ = false, encoderFrozen_ = false;
     bool stuck_ = false, disconnected_ = false, wrongPolarity_ = false;
     bool switch_ = false, inBand_ = false, bandState_ = false;
-    int dwell_ = 0;
+    int dwell_ = 0, burst_ = 0;
+    double burstFrom_ = 0;
     Ticks encoder_ = 0, phantom_ = 0;
     int diagMs_ = 0;
     uint32_t closures_ = 0;

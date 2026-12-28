@@ -76,6 +76,7 @@ struct RotaryCharacterisation {
                                         // count cannot be trusted tick by tick (Todd's drive, 2026-09-20).
     int8_t   parkApproach = -1;         // creep direction of that final approach relative to the sweep: -1 = against it (v3's
                                         // left-first search met the far edge of v4's sweep; Todd's head is aligned there), +1 = with it
+    bool     softHome = false;          // the last approach of a home runs slow and steady (RotarySoftMove); for a head with play in its drive
     int16_t  homeOffsetTicks = 0;       // where the head looks straight, relative to the switch arc centre (v3 parked on the
                                         // arc's leading edge, so heads aligned under v3 sit ~half an arc from the centre)
 

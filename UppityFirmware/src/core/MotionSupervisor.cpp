@@ -16,6 +16,8 @@ void MotionSupervisor::applyPendingConfig() {
     MotionConfig next;
     { Lock& l = queue_.guard(); l.lock(); bool p = cfgPending_; if (p) { next = pendingCfg_; cfgPending_ = false; } l.unlock(); if (!p) return; }
     bool invertChanged = next.lifterInverted != cfg_.lifterInverted;
+    if (next.rotary.homeOffsetTicks != cfg_.rotary.homeOffsetTicks || next.rotary.softHome != cfg_.rotary.softHome ||
+        next.rotary.parkOnLeadingEdge != cfg_.rotary.parkOnLeadingEdge || next.rotary.parkApproach != cfg_.rotary.parkApproach) freshHome_ = false;   // home is somewhere else now
     cfg_ = next;
     if (invertChanged) holdTarget_ = -1;           // a hold target from the old sense would drive the wrong way
     if (invertChanged || !invertApplied_) {
@@ -134,6 +136,7 @@ void MotionSupervisor::markAlignmentSuspect(Ms now) {
 void MotionSupervisor::updateAlignment(const TickInputs& in) {
     // Switching the rotary off does not line the head up: a head that may be turned stays so until
     // a restart (code review 2026-10, finding 6). A board that powers up with it off starts clear.
+    if (isRotaryJob(job_)) freshHome_ = false;                 // a completed home sets it again
     if (!cfg_.rotaryDisabled) {
         PolicyContext c = policy(in);
         bool home = rotaryIsHome(c);
@@ -200,7 +203,7 @@ void MotionSupervisor::updateKnowledge(const TickInputs& in, bool rotaryBusy) {
         if (homeSeen && in.homeSwitch && in.homeSwitchRaw && rotaryStill) {
             if (rotary_.confidence == HomeConfidence::Latched && tpr() > 0) {
                 Ticks err = signedTickDelta(0, in.rotaryTicks, tpr());
-                if (absl(err) > homeToleranceTicks(cfg_.rotary.ticksPerRev)) { hal_.setEncoder(Axis::Rotary, 0); rotary_.ticks = 0; emit(Ev::HomeFrameCorrected, err, 0, 0, in.nowMs); }
+                if (absl(err) > homeToleranceTicks(cfg_.rotary.ticksPerRev)) { hal_.setEncoder(Axis::Rotary, 0); rotary_.ticks = 0; freshHome_ = false; emit(Ev::HomeFrameCorrected, err, 0, 0, in.nowMs); }
             } else if (rotary_.confidence != HomeConfidence::SwitchLive) {
                 hal_.setEncoder(Axis::Rotary, 0); rotary_.ticks = 0;
             }
@@ -267,7 +270,7 @@ int MotionSupervisor::expandRequest(const MotionRequest& r, const TickInputs& in
         case JobKind::RotaryHome:
         case JobKind::RotaryCharacterise:
             // a "home if needed" request that is already home must not raise the lifter just to skip
-            if (r.kind == JobKind::RotaryHome && (r.c & kSkipHome) && (rotaryIsHome(policy(in)) || cfg_.rotaryDisabled)) { add(r.kind, r.a, r.b, r.c); break; }
+            if (r.kind == JobKind::RotaryHome && (r.c & kSkipHome) && (homeStillGood(policy(in)) || cfg_.rotaryDisabled)) { add(r.kind, r.a, r.b, r.c); break; }
             if (raiseFirst) add(JobKind::LifterSeek, travel(), 0, 1);
             if (r.kind == JobKind::RotaryRelative && tpr() <= 0) add(JobKind::RotaryCharacterise, 2, 0, 0);
             if (r.kind == JobKind::RotaryCharacterise && (r.c & kHomeAfter)) {
@@ -474,16 +477,16 @@ int MotionSupervisor::startStep(const Step& s, const TickInputs& in) {
             return 1;
         }
         case JobKind::RotaryHome: {
-            // "skip if home": the head must actually be within tolerance, not merely referenced.
+            // "skip if home": nothing has turned the head since its last home, not merely "close enough".
             // (Bench 2026-09-19: after characterisation the frame was Latched but the head sat
             // ~70 ticks past the switch; skipping here left :PH clamped at safe height.)
-            if ((s.c & 2) && (rotaryIsHome(c) || cfg_.rotaryDisabled)) return 0;
+            if ((s.c & 2) && (homeStillGood(c) || cfg_.rotaryDisabled)) return 0;
             if ((s.c & 4) && !turnedSinceHome_ && lifter_.confidence == LifterConfidence::Known && in.lifterTicks <= safeSpin() && !in.topLimit) return 0;   // inside the opening, lined up: unless it may be turned
             Decision d = checkRotary(c, false);
             if (!d.ok()) { refuse(s, d.reason, programId_, in); return -1; }
             if (faults_.has(F_HomeSwitchStuck)) { refuse(s, Reason::SwitchStuck, programId_, in); return -1; }   // its sweep would take the stuck reading as an edge
             RotaryHomeParams p;
-            p.rc = &cfg_.rotary; p.floor = rotaryFloor(); p.referenced = rotaryReferenced(); p.tpr = tpr(); p.sweepDir = 1; p.homeOffset = cfg_.rotary.homeOffsetTicks;
+            p.rc = &cfg_.rotary; p.floor = rotaryFloor(); p.referenced = rotaryReferenced(); p.tpr = tpr(); p.sweepDir = 1; p.homeOffset = cfg_.rotary.homeOffsetTicks; p.soft = cfg_.rotary.softHome;
             rhome_.start(p, in.rotaryTicks, in.nowMs);
             job_ = JobKind::RotaryHome;
             emit(Ev::JobStart, static_cast<int32_t>(job_), p.referenced ? 1 : 0, static_cast<int32_t>(programId_), in.nowMs);
@@ -631,7 +634,7 @@ void MotionSupervisor::endStep(const StepOutcome& o, const TickInputs& in) {
     }
     if (k == JobKind::RotaryHome) {
         if (o.result == StepResult::Done) {
-            lastHome_ = rhome_.result();
+            lastHome_ = rhome_.result(); freshHome_ = true;
             Ticks zero = lastHome_.zero;
             hal_.setEncoder(Axis::Rotary, in.rotaryTicks - zero);
             rotary_.ticks = in.rotaryTicks - zero;
@@ -746,7 +749,7 @@ void MotionSupervisor::tick(Ms now) {
             Ticks at = cfg_.rotary.homeOffsetTicks;          // the visual home is where "0 degrees" sits
             hal_.setEncoder(Axis::Rotary, at); raw.rotaryTicks = at; rotary_.ticks = at; rotLast_ = at;   // a re-reference, not travel (watchHomeSwitch)
             rotary_.confidence = HomeConfidence::Latched; rotary_.provenance = HomeProvenance::Manual; rotary_.referencedAt = now;
-            faults_.clear(F_RotaryStall);
+            faults_.clear(F_RotaryStall); freshHome_ = true;
         }
     }
 

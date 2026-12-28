@@ -256,6 +256,7 @@ import may take over some of your v3 numbers.
 | `ROTARYTPR` | 0, 1000-50000 | 0 | rotary ticks per revolution in tenths (11855 = 1185.5); setting it marks it measured; 0 = measure on the next rotary move | |
 | `HOMEOFFSET` | -600 to 600 | 0 | ticks from the switch centre to the visual home | |
 | `HOMEPARK` | 0-2 | 1 | 0 the arc centre; 1 against the sweep (v3's spot); 2 with the sweep | |
+| `SOFTHOME` | 0/1 | 0 | 1 = the last approach of a home runs slow and steady, for a head with play in its drive (on trial) | |
 | `WIGGLE` | 0-20 | 2 | degrees of the first swing of the settle wiggle; 0 = none | |
 | `MINUP` | 0-100 | 0 | % lowest lifter power going up; 0 = calibrated or profile | |
 | `MINDOWN` | 0-100 | 0 | % lowest lifter power going down; 0 = calibrated or profile | |
