@@ -1,6 +1,7 @@
 #ifdef ARDUINO
 #include <Arduino.h>
 #include <WiFi.h>
+#include "../core/NetProbe.h"
 #include <ESPmDNS.h>
 #include <ArduinoOTA.h>
 #include <Update.h>
@@ -78,8 +79,8 @@ bool Net::begin(const Deps& d) {
     MDNS.begin(kHost);
     setupOta();                                   // BEFORE addService: ArduinoOTA::begin() re-runs MDNS.begin()
     MDNS.addService("http", "tcp", 80);
-    const char* wanted[] = { "If-None-Match" };
-    server_.collectHeaders(wanted, 1);
+    const char* wanted[] = { "If-None-Match", "User-Agent" };
+    server_.collectHeaders(wanted, 2);
     registerRoutes();
     server_.begin();
     estopServer_.begin();
@@ -284,11 +285,22 @@ void Net::fail(int code, const char* err, const char* msg) {
     char b[200]; JsonWriter j(b, sizeof b); j.beginObject(); j.kv("ok", false); j.kv("err", err); if (msg) j.kv("msg", msg); j.endObject(); sendJson(code, b);
 }
 
+// A phone asking whether there is internet here gets a yes, not the page (core/NetProbe.h).
+bool Net::answerProbe() {
+    ProbeReply r = netProbeReply(server_.hostHeader().c_str(), server_.uri().c_str(), server_.header("User-Agent").c_str());
+    if (r.code == 0) return false;
+    handledSince_ = true;
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(r.code, r.mime, r.body);
+    return true;
+}
+
 void Net::registerRoutes() {
     // the page: gzipped PROGMEM, revalidated by ETag so an OTA never leaves a stale page in a phone
     for (unsigned int i = 0; i < WEB_ASSET_COUNT; ++i) {
         const WebAsset& a = WEB_ASSETS[i];
         auto serve = [this, &a]() {
+            if (answerProbe()) return;
             handledSince_ = true;
             String etag = String("\"" WEB_ASSETS_BUILD "-") + a.len + "\"";
             server_.sendHeader("ETag", etag); server_.sendHeader("Cache-Control", "no-cache");
@@ -317,9 +329,10 @@ void Net::registerRoutes() {
     server_.on("/api/jog/stop", HTTP_POST, [this]() { if (d_.q) d_.q->jogRelease(millis()); ok(); });
     server_.on("/update", HTTP_POST, [this]() { handleUpdateDone(); }, [this]() { handleUpdateUpload(); });
     server_.onNotFound([this]() {
+        if (answerProbe()) return;
         String uri = server_.uri();
         if (uri.startsWith("/api/")) { fail(404, "unknown", "no such endpoint"); return; }
-        server_.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);   // captive portal probes land on the page
+        server_.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);   // any other name or path typed on the board's own network lands on the page
         server_.send(302, "text/plain", "");
     });
 }

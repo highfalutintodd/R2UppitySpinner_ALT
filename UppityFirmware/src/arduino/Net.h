@@ -58,6 +58,7 @@ class Net {
     void serviceSta();
     void setPortal(bool want);
     void registerRoutes();
+    bool answerProbe();
     void setupOta();
     void sendJson(int code, const char* body);
     void ok(const char* msg = nullptr);

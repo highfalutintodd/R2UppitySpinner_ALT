@@ -136,8 +136,9 @@ the beta, for reference. They are not used by v4.)
 ## First-time setup
 
 1. **Join the board's WiFi.** Its name is `R2Uppity-` followed by four characters from the
-   board's own address, for example `R2Uppity-1390`. The password is `Astromech`. Open
-   `http://192.168.4.1` (most phones open it by themselves).
+   board's own address, for example `R2Uppity-1390`. The password is `Astromech`. Then open
+   `http://192.168.4.1` in your browser. While your phone is on this network, apps that need the
+   internet won't work.
 2. **Change that password.** Everyone who has read a README knows `Astromech`, so anyone near
    your droid could join and drive the periscope. The page shows a warning banner until you do:
    **Setup → WiFi**, the board's own network password (8 to 32 characters), then **Restart to

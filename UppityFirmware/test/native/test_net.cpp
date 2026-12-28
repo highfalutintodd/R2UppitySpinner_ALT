@@ -1,4 +1,5 @@
 // Phase 3: the JSON writer, the log ring, the web line queue, WiFi settings.
+#include "../../src/core/NetProbe.h"
 #include "uppity_test.h"
 #include "../../src/core/Json.h"
 #include "../../src/core/TextRing.h"
@@ -66,4 +67,22 @@ TEST(settings_schema3_wifi_fields_and_migration) {
     // int keys
     const SettingKey* ik = findSettingKey("APCHANNEL", 9); CHECK(ik->set(s, 6)); CHECK(!ik->set(s, 14)); CHECK_EQ(s.apChannel, 6);
     ik = findSettingKey("THEME", 5); CHECK(ik->set(s, 1)); CHECK(!ik->set(s, 2));
+}
+
+// ---------------------------------------------------------------- "is there internet here?"
+
+TEST(phones_asking_for_internet_get_a_yes_and_everything_else_gets_the_page) {
+    // iPhone: the exact page iOS looks for, whichever address or path it uses, "/" included
+    ProbeReply r = netProbeReply("captive.apple.com", "/hotspot-detect.html", "CaptiveNetworkSupport-481 wispr");
+    CHECK_EQ(r.code, 200); CHECK(std::string(r.body) == "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+    CHECK_EQ(netProbeReply("www.apple.com", "/", "CaptiveNetworkSupport-481 wispr").code, 200);
+    CHECK_EQ(netProbeReply("captive.apple.com", "/", "").code, 200);
+    CHECK_EQ(netProbeReply("connectivitycheck.gstatic.com", "/generate_204", "Dalvik/2.1.0").code, 204);
+    CHECK(std::string(netProbeReply("www.msftconnecttest.com", "/connecttest.txt", "").body) == "Microsoft Connect Test");
+    CHECK(std::string(netProbeReply("detectportal.firefox.com", "/success.txt", "").body) == "success\n");
+    // a person opening the page, by address or by name, and the page's own calls: never a probe
+    const char* safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1";
+    for (const char* host : {"192.168.4.1", "uppity.local", "uppity", "example.com"})
+        for (const char* uri : {"/", "/index.html", "/api/state", "/api/estop", "/update", "/setup"}) CHECK_EQ(netProbeReply(host, uri, safari).code, 0);
+    CHECK_EQ(netProbeReply(nullptr, nullptr, nullptr).code, 0);
 }
