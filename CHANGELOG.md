@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.0.0-beta.4 — 2026-12-28 (pre-release for testers)
+
+Settings are kept: update from the page (Setup → Firmware). No re-commissioning.
+
+**Fixed**
+- `:PM0` now turns random mode off. Before, it started it. The action under way finishes; nothing new starts.
+- `&ESTOP,<reason>` now latches the E-STOP on the USB and command serial ports, as it already did over the
+  mesh. Before, only a plain `&ESTOP` did. `&ESTOP,RESET` is still the release.
+
+**WCB mesh**
+- WCB_Client 1.20.0 (was 1.17.1), for WCB firmware 7.1 and later.
+- The periscope follows when the WCBs move the mesh to another WiFi channel. Its own network moves with
+  it live, without a restart, so it keeps its place; a phone on it reconnects. A restart is the last
+  resort, and waits until nothing is moving.
+- It never leads the mesh, and never leaves it to look for one missing board: an E-STOP must always be
+  heard. Only when no WCB has been heard for two minutes, with the motors off, does it look on the other
+  channels.
+- If the WCBs stop hearing the board while it still hears them, it notices and restarts its radio link.
+- `#PMESHMOVE<1-11>` moves the whole mesh to a channel by hand. `#PSTATUS` shows the channel in use.
+
 ## 4.0.0-beta.3 — 2026-12-28 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning.

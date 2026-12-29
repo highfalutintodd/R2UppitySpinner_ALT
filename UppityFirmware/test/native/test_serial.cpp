@@ -18,6 +18,10 @@ TEST(estop_scanner_triggers_ahead_of_any_buffer) {
     CHECK_EQ(trips("?STOP\r"), 1);
     CHECK_EQ(trips("&ESTOP\r"), 1);
     CHECK_EQ(trips("&ESTOP,RESET\r"), 0);                    // the release must never trip
+    CHECK_EQ(trips("&ESTOP,RESET\n&ESTOP,RESET\r\n"), 0);
+    CHECK_EQ(trips("&ESTOP,low battery\r"), 1);              // with a reason: it used to be ignored on the serial ports
+    CHECK_EQ(trips("&ESTOP,\n"), 1); CHECK_EQ(trips("&ESTOP,RES\n"), 1); CHECK_EQ(trips("&ESTOP,remote\r\n"), 1);
+    CHECK_EQ(trips("&ESTOP,RESET\r&ESTOP,x\r"), 1); CHECK_EQ(trips("&ESTOP,why"), 0);      // not before the line is whole
     CHECK_EQ(trips("&SABE,ESTOP,console\r"), 1);             // Sabe's latch notice, at the comma
     CHECK_EQ(trips("&SABE,HB,0.45.0,120,OPERATIONAL,41,46\r"), 0);
     CHECK_EQ(trips(":PX\r:PX\r"), 2);

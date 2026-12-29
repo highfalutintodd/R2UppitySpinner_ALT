@@ -8,7 +8,7 @@ ReelTwo library or any of the original code. It runs on the same board with the 
 every `:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé
 buttons, WCB stored commands and DroidNet buttons carry over.
 
-> **4.0.0-beta.3 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
+> **4.0.0-beta.4 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
 > lifter, Sabé and three WCBs. It has not yet run on a 6.3:1 or IA-Parts lifter, or on anyone
 > else's rotary. If you test it, please report what happened (see
 > [Reporting a problem](#reporting-a-problem)). For an event where you cannot afford surprises,
@@ -230,8 +230,9 @@ a board number nothing else uses, save, and restart. From a WCB's console, `;W5:
 stop the periscope.
 
 **WCB firmware 7.1 and later** can move the whole mesh to another channel by itself (`?CHSYNC`, on by
-default). The periscope does not follow. If it drops off the mesh after such a move, set **Setup → Mesh →
-Mesh channel** to the WCBs' new channel and restart, or send `?CHSYNC,OFF` to every WCB.
+default). From 4.0.0-beta.4 the periscope goes with it: its own WiFi changes channel too, without a restart, so a phone
+on it drops for a moment and reconnects. It never leads a move, and it only looks for the mesh on other channels when
+it has heard no WCB for two minutes and its motors are off.
 
 ---
 

@@ -180,7 +180,7 @@ struct CmdRig : Sequencer::Listener, Dispatcher::ConfigHandler {
         g.boot();
     }
     void onLight(int m) override { lights = m; ++lightSets; }
-    void onRandom(const Command& c) override { if (c.verb == Verb::RandomLevel) dir.startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, g.hal.nowMs()); else if (c.hasA || c.hasB || c.hasC || c.hasD) dir.startParams(c, limits(), g.hal.nowMs()); else dir.startLevel(1, g.hal.nowMs()); }
+    void onRandom(const Command& c) override { if (c.verb == Verb::RandomLevel && c.letter == '0') dir.stop("command"); else if (c.verb == Verb::RandomLevel) dir.startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, g.hal.nowMs()); else if (c.hasA || c.hasB || c.hasC || c.hasD) dir.startParams(c, limits(), g.hal.nowMs()); else dir.startLevel(1, g.hal.nowMs()); }
     void onRandomStop() override { if (dir.active()) ++randomStops; dir.stop("command"); }
     int homeStarts() const { int n = 0; for (auto& e : g.log) if (e.code == Ev::JobStart && e.a == (int)JobKind::RotaryHome) ++n; return n; }
     void onEstop() override { ++estops; g.estop.trip(EstopLatch::Source::Sequence, g.hal.nowMs()); }
@@ -494,4 +494,14 @@ TEST(interrupted_seek_waits_for_the_mast_to_stop_before_the_next_one) {
     CHECK(absl(g.snap().lifterTicks - 20) <= 12);
     for (auto& e : g.log) if (e.code == Ev::JobEnd) CHECK(e.c != (int)Reason::EncoderDirection);
     CHECK_EQ(g.snap().faults, 0u);
+}
+
+TEST(random_mode_off_command_ends_it_and_never_starts_it) {
+    CmdRig r; r.line(":PM0"); r.run(5000);
+    CHECK(!r.dir.active()); CHECK_EQ(r.g.count(Ev::JobStart), 0);          // it used to START random mode
+    r.line(":PMG"); r.run(4000); CHECK(r.dir.active());
+    r.line(":PM0"); CHECK(!r.dir.active()); CHECK(r.out.has("RANDOM=off"));
+    r.runUntilQuiet(120000); int n = r.g.count(Ev::JobStart); r.run(60000);
+    CHECK_EQ(r.g.count(Ev::JobStart), n);                                  // the action under way finished; nothing new started
+    Command c; CHECK(parseLine(":PM", c)); CHECK(c.verb == Verb::Random); CHECK(parseLine(":PM,80,80,1,2", c)); CHECK(c.verb == Verb::Random); CHECK_EQ(c.a, 80);
 }

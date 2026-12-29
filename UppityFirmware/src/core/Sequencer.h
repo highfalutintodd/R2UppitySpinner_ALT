@@ -193,6 +193,7 @@ class Sequencer {
             case Verb::Light: l_->onLight(clampv<int32_t>(c.a, 0, 7)); break;
             case Verb::LightRandom: l_->onLight(-1); break;
             case Verb::Random: case Verb::RandomLevel:
+                if (c.verb == Verb::RandomLevel && c.letter == '0') { l_->onRandom(c); break; }      // off: from anywhere, any time
                 if (!randomAllowedFrom(src)) { out_->printf("RANDOM=refused (commissioning in progress: only the page or the USB console starts it)"); break; }
                 l_->onRandom(c); break;
             case Verb::Estop: l_->onEstop(); break;

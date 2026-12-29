@@ -4,7 +4,8 @@
 #include "Units.h"
 // Per-source serial ingestion (docs/REWRITE-PLAN.md §3.4):
 //  * EstopScanner runs in the RX callback, ahead of any buffer, and trips the latch the moment
-//    ":PX", "?STOP", "&ESTOP" or "&SABE,ESTOP" arrives — even mid-chain, even if loop() is busy.
+//    ":PX", "?STOP", "&ESTOP[,<reason>]" or "&SABE,ESTOP" arrives — even mid-chain, even if loop() is
+//    busy. "&ESTOP,RESET" is the release and never trips.
 //  * SerialFifo carries bytes from the RX callback to loop().
 //  * LineAssembler builds one line per source and decides acceptance by the FIRST byte: ':' and
 //    '#' are ours; '&' lines are ecosystem verbs; everything else (heartbeats, WDP chatter,
@@ -16,11 +17,17 @@ class EstopScanner {
     // Returns true exactly when a complete trigger has just been seen.
     bool feed(char c) {
         bool trip = false;
+        // "&ESTOP," was seen: the rest of the line says whether it is a reason (trips at the line's end) or the release
+        if (tail_ >= 0) {
+            if (c == '\r' || c == '\n') { trip = !(tail_ >= 5 && isReset_); tail_ = -1; }
+            else { if (tail_ < 5 && c != "RESET"[tail_]) isReset_ = false; if (tail_ < 5) ++tail_; }
+        }
         for (int i = 0; i < kPatterns; ++i) {
             const char* p = kPattern[i];
             int& n = idx_[i];
             if (p[n] == '\0') {                          // pattern complete: need the terminator
                 if (c == '\r' || c == '\n' || (kCommaOk[i] && c == ',')) trip = true;
+                else if (i == kEstop && c == ',') { tail_ = 0; isReset_ = true; }
                 n = (c == p[0]) ? 1 : 0;
                 continue;
             }
@@ -29,12 +36,14 @@ class EstopScanner {
         }
         return trip;
     }
-    void reset() { for (int i = 0; i < kPatterns; ++i) idx_[i] = 0; }
+    void reset() { for (int i = 0; i < kPatterns; ++i) idx_[i] = 0; tail_ = -1; }
   private:
-    static constexpr int kPatterns = 4;
+    static constexpr int kPatterns = 4, kEstop = 2;
     static constexpr const char* kPattern[kPatterns] = { ":PX", "?STOP", "&ESTOP", "&SABE,ESTOP" };
     static constexpr bool kCommaOk[kPatterns] = { false, false, false, true };
     int idx_[kPatterns] = {0, 0, 0, 0};
+    int tail_ = -1;                 // characters after "&ESTOP,", up to 5; -1 = not there
+    bool isReset_ = false;
 };
 
 // A byte that never occurs on our lines (ASCII CAN): it marks where bytes were lost, so the line

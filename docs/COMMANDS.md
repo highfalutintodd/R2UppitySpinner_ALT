@@ -1,6 +1,6 @@
 # Uppity Spinner ALT 4.0 — serial commands
 
-For firmware 4.0.0-beta.3 (the v4 rewrite). Everything here is taken from the firmware source:
+For firmware 4.0.0-beta.4 (the v4 rewrite). Everything here is taken from the firmware source:
 `UppityFirmware/src/core/Parser.h` (the grammar), `Settings.h` (the setting keys),
 `src/arduino/Console.cpp` (what each `#P` command does and prints) and `MeshProtocol.h` (the mesh).
 On the board, `#PHELP` prints the short list.
@@ -57,10 +57,10 @@ arrives, before the line is read, so these work even mid-chain or while the boar
 |---|---|
 | `:PX` | it ends the line (on its own, or as the last step: `:PP100:PX`) |
 | `?STOP` | it ends the line |
-| `&ESTOP` | it ends the line |
+| `&ESTOP` | it ends the line, or at the end of `&ESTOP,<reason>` (never `&ESTOP,RESET`) |
 | `&SABE,ESTOP` | it ends the line or a comma follows (`&SABE,ESTOP,<reason>`) |
 
-The mesh latches on the same patterns and also on `&ESTOP,<reason>`. The page latches from its
+The mesh latches on the same patterns. The page latches from its
 E-STOP button. A `:PX` typed in the page's console, or reached inside a stored sequence, latches too.
 `:PX` needs no board ID; with one (`:P2X`) only that board stops.
 
@@ -131,6 +131,7 @@ Speeds and powers are percent. `R` in place of a number picks a random value whe
 | `:PLR` | | A random light mode, never off |
 | `:PS<n>` | 0-100 | Play stored sequence n (section 5.4) |
 | `:PM` | | Random mode at the `#PAGGRESSION` level |
+| `:PM0` | | Random mode off (before 4.0.0-beta.4 it started random mode) |
 | `:PMG` / `:PMM` / `:PMA` | | Random mode gentle / medium / aggressive (the setting is not changed) |
 | `:PM,<lift>,<rot>,<min>,<max>` | lift power (lifter floor to 100), rotary power (`#PROTARYMIN` to 100), pause min and max in seconds (1-600); any may be left empty (`:PM,80,,2,6`) | v3's parameterised random mode |
 | `:PX` | | E-STOP (section 2) |
@@ -156,8 +157,7 @@ aggressive 80 % to the profile's maximum, with short pauses. Every action that m
 the head first. It ends on any move from outside random mode (`:PL` and `:PW` alone do not count),
 on an E-STOP, the page's Stop, `&DISABLE`, a jog, a nudge, `#PSC`, `#PROTARYTEST`, commissioning,
 a restart, or the first stall or driver fault. `#PRANDOMLIGHT` sets the light kit while it runs.
-There is no "random off" command: send a move such as `:PH`. Note that `:PM0` starts random mode
-(anything after `:PM` other than `G`, `M`, `A` or a comma is ignored). While commissioning is in
+`:PM0` ends it: the action under way finishes and no new one starts. While commissioning is in
 progress, random mode can only be started from the USB console or the page.
 
 ---
@@ -191,6 +191,7 @@ progress, random mode can only be started from the USB console or the page.
 | `#PNCL` `#PNOL` | lifter limit switches normally closed / normally open (after `#PRESTART`) |
 | `#PNCR` `#PNOR` | rotary home switch normally closed / normally open (after `#PRESTART`) |
 | `#PV3IMPORT` | run the v3 import again; it only fills settings this board has no value of its own for |
+| `#PMESHMOVE<1-11>` | move the whole mesh to that WiFi channel now, this board included (USB console or page only). WCBs older than 7.1 do not follow, so the board then loses them until it is moved back |
 | `#PRESTART` | restart once the motors are off and settings are saved |
 | `#PWIFIRESET` | forget the home network, access point password back to `Astromech`, WiFi on, channel 1, restart |
 | `#PFACTORY` | clear settings, calibration and stored sequences, then restart |
@@ -281,7 +282,7 @@ import may take over some of your v3 numbers.
 | `COMMISSIONED` | 0-2 | 0 | 0 locked, 1 bench unlock, 2 commissioned | |
 | `MESHQTY` | 0-19 | 0 | how many WCBs | restart |
 | `MESHID` | 0-19 | 0 | this board's mesh ID, 1-19, used by no other board | restart |
-| `MESHCHAN` | 1-11 | 1 | the WCBs' WiFi channel | restart |
+| `MESHCHAN` | 1-11 | 1 | the WCBs' WiFi channel. The board changes it itself when the mesh moves (WCB 7.1+) | restart |
 | `MESHCRC` | 0/1 | 1 | match the WCBs' checksum setting | restart |
 | `MESHHB` | 5-300 | 10 | seconds between `&PERI,HB` heartbeats (read when the mesh starts) | restart |
 | `MESH` | 0/1 | 0 | join the WCB mesh; the home network is then not joined | restart |
@@ -311,7 +312,7 @@ and drive the periscope, so set your own.
 |---|---|---|---|---|
 | `:P` moves, waits, lights, stored-sequence playback | yes | yes | yes | yes |
 | `:PM` random mode | yes | yes | yes (not while commissioning) | yes (not while commissioning) |
-| E-STOP: `:PX`, `?STOP`, `&ESTOP`, `&SABE,ESTOP` | yes | `:PX` and the E-STOP button | yes | yes, plus `&ESTOP,<reason>` |
+| E-STOP: `:PX`, `?STOP`, `&ESTOP`, `&SABE,ESTOP` | yes | `:PX` and the E-STOP button | yes | yes |
 | `#PSTATE` `#PSTATUS` `#PCAL` `#PHELP` `#PRESUME` | yes | yes | yes | yes |
 | `#POVERRIDE` (on), `#PSETHOME` | yes | yes | refused | refused |
 | `#POVERRIDE0`, `#PJOG…`, `#PNUDGE…` | yes | yes | yes | refused |

@@ -114,6 +114,8 @@ inline bool parseLine(const char* line, Command& cmd) {
             case 'S': ++p; if (!readInt(p, cmd.a)) { cmd.verb = Verb::Invalid; return true; } cmd.hasA = true; cmd.verb = Verb::PlaySeq; return true;
             case 'M': ++p;
                 if (*p == 'G' || *p == 'M' || *p == 'A') { cmd.verb = Verb::RandomLevel; cmd.letter = *p; return true; }
+                // ":PM0" is off. It used to start random mode, as v3 did with anything it did not know after ":PM".
+                if (p[0] == '0' && p[1] == '\0') { cmd.verb = Verb::RandomLevel; cmd.letter = '0'; return true; }
                 cmd.verb = Verb::Random;
                 readArg(p, cmd.a, cmd.hasA); readArg(p, cmd.b, cmd.hasB); readArg(p, cmd.c, cmd.hasC); readArg(p, cmd.d, cmd.hasD);
                 return true;
