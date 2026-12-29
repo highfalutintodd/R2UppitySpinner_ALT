@@ -9,8 +9,8 @@ every `:P…` and `#P…` serial command from v3 still works, so your Marcduino 
 buttons, WCB stored commands and DroidNet buttons carry over.
 
 > **4.0.0-beta.5 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
-> lifter, Sabé and three WCBs. It has not yet run on a 6.3:1 or IA-Parts lifter, or on anyone
-> else's rotary. If you test it, please report what happened (see
+> lifter, Sabé and three WCBs. A second builder has commissioned it on the bench without trouble,
+> but it has little time yet on other lifters and rotaries. If you test it, please report what happened (see
 > [Reporting a problem](#reporting-a-problem)). For an event where you cannot afford surprises,
 > v3.6.0 is still the stable release, and you can go back to it at any time.
 
