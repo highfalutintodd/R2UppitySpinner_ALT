@@ -28,5 +28,8 @@ The page was exercised against the simulated board only. Todd's steps are the Dr
 - Mesh during the run: 3 of 3 WCBs and Sabe online. The board had counted 6 E-STOP presses from the page
   before the monitor was opened.
 
-4.0.0-beta.5 = that build plus the address texts and the version. The install half of "Check for an update"
-is still untested against the real `firmware` branch.
+4.0.0-beta.5 = that build plus the address texts and the version. Published 2026-12-29.
+
+**Update from GitHub, same day: passed.** From test2, on Todd's phone: "Check for an update" fetched beta.5 from
+the real `firmware` branch, Install wrote it from the board's own WiFi, build `75e6eb34` came up, and one stow
+from the top with the head turned reached the bottom switch.
