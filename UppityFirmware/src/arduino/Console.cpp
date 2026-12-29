@@ -222,6 +222,12 @@ void Console::requestRestart(uint8_t kind, const char* why) {
     restartKind_ = kind; restartAt_ = millis();
 }
 
+void Console::meshChannelMoved(uint8_t channel) {
+    if (s_.meshChannel == channel) return;
+    s_.meshChannel = channel;
+    d_.persist->requestSaveSettings();
+}
+
 void Console::noteEstop(bool latched) {
     if (latched) { stopRandom("ESTOP"); d_.seq->clear("ESTOP"); }
 }
@@ -318,6 +324,10 @@ void Console::onLight(int mode) {
 }
 void Console::onRandom(const Command& c) {
     Ms now = millis();
+    if (c.verb == Verb::RandomLevel && c.letter == '0') {      // the action under way finishes; no new one starts
+        if (d_.dir->active()) stopRandom("command"); else line("RANDOM=off");
+        return;
+    }
     if (c.verb == Verb::RandomLevel) d_.dir->startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, now);
     else if (c.hasA || c.hasB || c.hasC || c.hasD) d_.dir->startParams(c, limits(), now);
     else d_.dir->startLevel(s_.aggressiveness, now);
@@ -363,7 +373,15 @@ void Console::onConfig(const Command& c, const char* raw, ReqSource src) {
         case Verb::Calibrate: pushOperatorJob(JobKind::LifterCalibrate, 0, 0, src); break;
         case Verb::Unlock: s_.commissioned = 1; applySettings(false); d_.persist->requestSaveSettings(); line("COMMISSIONED=1 (saved: the board boots unlocked from now on; #PLOCK to undo)"); break;
         case Verb::Lock: s_.commissioned = 0; applySettings(false); d_.persist->requestSaveSettings(); line("COMMISSIONED=0 (saved)"); break;
-        case Verb::Set: setKey(c); break;
+        case Verb::Set:
+            // moves every board on the mesh, so only for someone standing there
+            if (std::strcmp(c.key, "MESHMOVE") == 0) {
+                if (src != ReqSource::SerialUsb && src != ReqSource::Web) line("MESHMOVE=refused (USB console or the page only)");
+                else if (!c.hasA || c.a < 1 || c.a > 11) line("OUT_OF_RANGE=#PMESHMOVE<1-11> (moves the whole mesh to that channel; WCBs older than 7.1 do not follow)");
+                else if (mesh_) mesh_->moveMesh(static_cast<uint8_t>(c.a));
+                break;
+            }
+            setKey(c); break;
         case Verb::RotaryToggle:
             s_.rotaryDisabled = s_.rotaryDisabled ? 0 : 1; applySettings(false); d_.persist->requestSaveSettings();
             printf("#PROTARYOFF=%u (%s, saved)", s_.rotaryDisabled, s_.rotaryDisabled ? "rotary disabled: no homing, descents never wait for it" : "rotary enabled");
@@ -543,7 +561,7 @@ void Console::printHelp() {
     line("CFG=#PRESUME #PSTATE #PSTATUS #PCONFIG #PCAL #PSC #PROTARYTEST[n] #PCLEARFAULT #PUNLOCK #PLOCK #PS<n>:<seq> #PL #PD<n> #PSEQNAME<n>=<name> #PZERO #PR #PNCL/#PNOL/#PNCR/#PNOR #PV3 #PV3IMPORT #PRESTART #PFACTORY #PHELP");
     line("WIFI=#PSSID=<home network> #PPASS=<its password> #PAPPASS=<access point password> #PWIFI0/1 #PAPCHANNEL<1-13> #PWIFIRESET (all after #PRESTART)");
     line("RESCUE=#POVERRIDE (60 s) #POVERRIDE0 #PJOGL+/- #PJOGR+/-[pct] (2 s) #PNUDGE<+-ticks> #PSETHOME");
-    line("MESH=#PMESHMAC=3C:4E #PMESHPASS=<the WCBs' password> #PMESHQTY<n> #PMESHID<1-19> #PMESHCHAN<1-11> #PMESHCRC0/1 #PMESHHB<5-300 s> #PMESH0/1 (after #PRESTART; mesh on = no home network; read the values from a WCB's ?BACKUP)");
+    line("MESH=#PMESHMAC=3C:4E #PMESHPASS=<the WCBs' password> #PMESHQTY<n> #PMESHID<1-19> #PMESHCHAN<1-11> #PMESHCRC0/1 #PMESHHB<5-300 s> #PMESH0/1 #PMESHMOVE<1-11>=move the whole mesh now (after #PRESTART; mesh on = no home network; read the values from a WCB's ?BACKUP)");
     line("SETUP=#PCOMMISSION (status) #PCOMMISSIONSTART #PCOMMISSIONRUN #PCOMMISSIONNEXT #PCOMMISSIONSTOP #PCOMMISSIONRESET #PCOMMISSIONBYPASS #PSAFESPINHERE (step 6)");
     String keys = "KEYS=";
     for (int i = 0; i < kSettingKeyCount; ++i) { keys += "#P"; keys += kSettingKeys[i].name; keys += ' '; }

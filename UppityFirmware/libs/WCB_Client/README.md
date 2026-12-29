@@ -77,6 +77,12 @@ associates with an access point, the channel is locked to that AP's channel and
 ESP-NOW only works if all peers happen to be on it too. Mismatched channels =
 packets silently dropped, no error.
 
+Since 1.19.0, **channel sync** keeps the mesh together when it moves: the device that
+leads announces the new channel and everyone switches with it, and a group leader that
+misses a board looks for it on the other channels. Your sketch's part is to start on
+the channel it was last moved to and to save a move when one happens — see
+[Channel sync](#channel-sync-1190).
+
 ### The WiFi MAC is overwritten
 
 `begin()` calls `esp_wifi_set_mac()` to force the station MAC to the WCB scheme
@@ -111,7 +117,7 @@ miss ESP-NOW packets. Disable it with `esp_wifi_set_ps(WIFI_PS_NONE)` (or
 | If you need… | Result with this library |
 |---|---|
 | WCB ESP-NOW only | ✅ Intended use — works out of the box |
-| SoftAP (hosted web UI) + WCB on the same board | ✅ Supported — `begin()` preserves an existing/later SoftAP as `WIFI_AP_STA`. The AP owns the single radio's channel, so bring it up on the mesh channel (`WiFi.softAP(ssid, pass, 1)`); the library **warns** (never force-moves it) if the radio ends up elsewhere. Match a non-default fleet channel with `setMeshChannel()`. |
+| SoftAP (hosted web UI) + WCB on the same board | ✅ Supported — `begin()` preserves an existing/later SoftAP as `WIFI_AP_STA`. The AP owns the single radio's channel, so bring it up on the mesh channel (`WiFi.softAP(ssid, pass, 1)`); the library **warns** (never force-moves it) if the radio ends up elsewhere. Match a non-default fleet channel with `setMeshChannel()`. When the mesh moves (channel sync), the library cannot move an AP live: register `onChannelMove()`, save the channel and restart. |
 | WiFi STA (associating with an external router) + WCB on the same board | ⚠️ Only if all peers share the router's fixed channel; `begin()` still disconnects STA |
 | A second, separate ESP-NOW network | ❌ Not supported — single global receive callback |
 | Multiple `WCB_Client` objects | ❌ Not supported — singleton |
@@ -249,7 +255,16 @@ void loop() {
 | `onCommand(callback)` | Register or replace the received-command callback. |
 | `onStatusChange(callback)` | Register or replace the online/offline status callback. |
 | `setChecksum(bool)` | Enable/disable CRC32 checksums. Must match `?ETM,CHKSM` setting on WCBs (default: on). |
-| `setMeshChannel(uint8_t)` | Set the ESP-NOW mesh channel (1–11) this device expects. Best called before `begin()` if your fleet runs on a non-default channel (set on the WCBs via `?WCBCH` / the Wizard); calling it after `begin()` also re-pins the radio live when no SoftAP is active. One radio = one channel (default: 1). |
+| `setMeshChannel(uint8_t)` | Set the ESP-NOW mesh channel (1–`maxChannel()`: 1-11 by default, 12-13 after `setRegion()`) this device expects. Best called before `begin()` with the channel you last saved from `onChannelMove()`, or the one the WCBs use (`?WCBCH` / the Wizard); calling it after `begin()` also re-pins the radio live when no SoftAP is active. One radio = one channel (default: 1). |
+| `setChanSyncRank(rank)` / `chanSyncRank()` | Channel sync leader rank (lower leads). Default 100 + device id; NaviCore uses 0; 255 never leads or searches but follows. Before `begin()`. |
+| `setChanSyncEnabled(bool)` / `chanSyncEnabled()` | Take part in channel sync (default on; live). Off = never moves, searches or answers a search. |
+| `setRegion(cc)` / `region()` | Radio region before `begin()`: `"01"` (default, channels 1-11) or an IDF country code such as `"DE"` for 12-13. |
+| `maxChannel()` | The region's top channel (≤ 13). |
+| `currentChannel()` | The mesh channel this device is on now. |
+| `onChannelMove(cb)` | `bool cb(uint8_t channel)`, on the loop task when a move reaches its switch time: persist `channel`; return `true` if the host applies it (a SoftAP restarts), `false` to let the library switch the radio live. |
+| `chanSyncSearchNow()` | One channel search now, if this device can hop and leads its group. |
+| `chanSyncMove(ch, [String* why])` | Operator move of the whole mesh; `false` and a reason when refused. |
+| `printChanSyncStatus(Print&)` | Status, ending in the `[CHSYNC:...]` machine line. |
 | `getPeerStats(wcbID)` | Delivery counters for one peer, by value. Out-of-range returns a zeroed struct. |
 | `getAggregateStats()` | Totals across all peers, computed on demand. |
 | `getBroadcastSent()` | Broadcast COMMAND frames put on the air. |
@@ -416,6 +431,12 @@ struct WCBNeighbor {
     uint8_t       maestroIds[9];  // this board's local Maestro IDs
     uint8_t       maestroCount;
     char          portLabels[5][25]; // advertised serial-port labels ("" = unlabeled)
+    uint32_t      seqHash;        // stored-sequence inventory fingerprint (TLV 0x13); 0 = not advertised
+    bool          chanValid;      // channel sync (TLV 0x14 CHAN, 1.19.0): false = older firmware
+    uint8_t       chanChannel;    //   the channel it says it is on
+    uint8_t       chanRank;       //   its leader rank (lower leads; 255 never leads)
+    uint8_t       chanFlags;      //   chansync::F_PINNED (joined to a network) / chansync::F_SYNC
+    char          chanCc[3];      //   its region ("01", "DE", ...)
     unsigned long lastSeenMs;     // millis() of the last advert heard
 };
 ```
@@ -508,7 +529,8 @@ covers stored **values** as well as names, so an in-place edit moves it too.
 ```cpp
 wcb.onSequenceValue([](uint8_t n, const char* key, WCBSeqStatus st, const char* value) {
     if (st == WCB_SEQ_OK) { /* value = ";M1,1^;S5,<CA1021>" */ }
-    // else WCB_SEQ_NOTFOUND / WCB_SEQ_TOOBIG — always check before trusting value
+    // else WCB_SEQ_NOTFOUND / WCB_SEQ_TOOBIG (only from a WCB older than values in parts) —
+    // always check before trusting value
 });
 
 wcb.requestSequence(3, "wave");                          // one at a time
@@ -517,9 +539,9 @@ wcb.deleteSequence(3, "oldname");
 ```
 
 To mirror a whole board, pull the names and **walk them one at a time** — there is no
-"give me everything" call on purpose. A single value is bounded (~1800 chars, about 10 of
-the 16 chunks a reply can carry) but the total is not, so a bulk fetch would silently
-exceed it. Walking has no aggregate ceiling, lets you fetch lazily, and resumes cleanly if
+"give me everything" call on purpose. A single value is bounded (3,999 characters, the
+store's limit; one longer than one reply comes in parts and is delivered whole, see below) but
+the total is not, so a bulk fetch would have no ceiling. Walking has no aggregate ceiling, lets you fetch lazily, and resumes cleanly if
 a board drops. At ~100 ms per round trip a 20-sequence board mirrors in 2–3 seconds.
 
 Issuing the next request from *inside* a callback is fine — the library clears its
@@ -537,8 +559,30 @@ Notes:
 - **One request in flight at a time**, shared between `requestSequenceNames()` and
   `requestSequence()`; a second call returns `false`. Poll `sequenceNamesPending()`, which
   gates either kind.
-- A request with no complete answer within ~4 s is abandoned silently — no callback fires,
+- A request with no answer within ~4 s is abandoned silently — no callback fires,
   because a half-list would look like a real answer. Just call again.
+- **A long list comes in pages, and the callback still fires once.** One mesh reply holds
+  2912 characters, about 180 names, and a board's sequence store holds a few hundred. A list
+  that does not fit comes a page per request (since 1.19.0; the WCB must be new enough too):
+  the library asks for each page itself, about 0.8 s a page, asks a page again after 3 s
+  without it (3 times), starts over if the list changes mid-pull (twice), and calls you once
+  with the whole list. A pull that cannot finish is abandoned with a `[WCB_Client] sequence
+  names ...` line on Serial and no callback. Use `sequenceNamesPending()` to tell "still
+  working" from "lost", not a fixed timeout. A WCB whose firmware predates paged names never
+  answers a list that long (its "Result too large" text is not taken for a list; 1.18.1 and
+  earlier delivered it as an empty one), and a WCB with paged names does not answer a library
+  older than 1.19.0 for one either, rather than send it something it would misread.
+- **A long value comes in parts, and the callback still fires once** (1.20.0). One reply
+  holds 2912 characters with the value's `<key>,OK,` head, and a WCB stores values of up to
+  3,999 (an ESP32-S3 can save one that long). `requestSequence()` asks for part 0 with the
+  59-byte SEQVAL_PART_REQ (packet type 31) ahead of the old SEQVAL_REQ, then for each further
+  part (type-34 replies), checks the joined reply against its CRC and calls
+  `onSequenceValue()` once with `WCB_SEQ_OK` and the whole value. A part is asked again after
+  3 s without it (3 times), the pull starts over if the value is edited mid-pull (twice), and a
+  pull that cannot finish is abandoned with a `[WCB_Client] sequence '<key>' ...` line and no
+  callback. A WCB whose firmware predates values in parts answers `WCB_SEQ_TOOBIG`, as before.
+  The split, the part header and the join are `src/WCB_ResultWire.h`, byte-identical to the
+  WCB firmware's (host-tested there by `tests/result_parts_test.cpp`).
 - `requestSequenceNames()` returns `false` unless a callback is registered first.
 - Names only, never contents. The values live in the board's config pull, which fits one
   reply only up to 2912 characters for the *entire* board config; past that it takes a
@@ -559,8 +603,8 @@ whatever `Print` the host passes to `begin()`. The host wires it in with four ca
 |---|---|---|
 | `?MGMT,PULL,<n>` | CONFIG_REQ (type 5) ×3 | `[MGMT:CONFIG,<n>]<config>`, or `[MGMT:CFGERR,<n>]<code>,<detail>` |
 | `?MGMT,PULL,<n>,P` | CONFIG_REQ_PARTS (type 19) ×3, then CONFIG_REQ (5) ×3 | as above, or one `[MGMT:CFGPART,<n>]P<id>,<k>,<K>:<data>~` line per part |
-| `?MGMT,STATS,<n>` | STATS_REQ (7) | `[MGMT:STATS,<n>]<text>` |
-| `?MGMT,ETM,CHAR,<n>` | ETM_REQ (8) | `[MGMT:ETM,<n>]<text>` |
+| `?MGMT,STATS,<n>` | RESULT_REQ (type 30) ×3, then STATS_REQ (7) | `[MGMT:STATS,<n>]<text>`, whole, however long |
+| `?MGMT,ETM,CHAR,<n>` | RESULT_REQ (30) ×3, then ETM_REQ (8) | `[MGMT:ETM,<n>]<text>`, whole, however long |
 | `?MGMT,FRAG,<n>,<sid>,<idx>,<total>,<payload>` | the chunk, forwarded | a `[relay] MGMT -> WCB<n> …` note |
 
 - **A config of up to 2912 characters is one `[MGMT:CONFIG,<n>]` line, exactly as before.**
@@ -573,8 +617,18 @@ whatever `Print` the host passes to `begin()`. The host wires it in with four ca
   silently, and every older Wizard stores any non-empty `[MGMT:CONFIG,<n>]` body as the
   board's config without checking it, so a part must never be able to look like one.
 - `[MGMT:CFGERR,<n>]` is a code and a short ASCII detail, never config text: `NOPARTS` (over
-  the limit, and the request did not ask for parts), `TOOBIG` (would need more than 16
-  parts), and `NOMEM` and `CHANGED`, which are worth retrying.
+  the limit, and the request did not ask for parts), `TOOBIG` (would need more than 64
+  parts, more than any board's config), and `NOMEM` and `CHANGED`, which are worth retrying.
+- **A STATS or ETM result too long for one reply comes in parts** (1.20.0; a full fleet's
+  `?STATS` is up to ~6.6 KB). `WcbMgmt::ResultPuller` asks for part 0 with RESULT_REQ (type 30,
+  59 B) three times and the old request behind it, then for each further part; the WCB holds
+  the result it built and sends a part per request as type 32 / 33, split after a line. Each
+  part is printed as it comes, in one write - part 0 behind its tag, the last with the line
+  end - so what the relay prints is byte for byte the one reply an older WCB sends, and nothing
+  is held. A lost part is asked again (3 times, 3 s apart); a pull that cannot finish prints
+  `[MGMT] Stats from WCB<n>: ...` (or `ETM characterization results`) saying why. An older WCB
+  answers the old request as it always did: whole, or the `[ERROR] Result too large to relay`
+  text. `examples/MgmtRelay` runs the same `ResultPuller`.
 - **One reassembly slot.** A reply is keyed on (session id, packet type, source board), and a
   part never displaces a CONFIG/STATS/ETM reply that is still arriving (a frame within the
   last 200 ms): the part is dropped and recovered by the target's second pass or a retry.
@@ -584,6 +638,159 @@ whatever `Print` the host passes to `begin()`. The host wires it in with four ca
   75 ms (six request frames, 15 ms apart; a plain pull is about 30 ms).
 - A pulled config holds the board's secrets (`?EPASS`, and a WiFi passphrase where one is
   set). Don't log these lines.
+
+### Transmit watchdog (1.18.0)
+
+A device can go on **hearing** the mesh while nothing it sends arrives. NaviCore did, for 20
+minutes, after ten minutes of heavy relayed traffic: every WCB listed it offline and dropped it
+from WDP while its own roster showed every board online, and only a reboot brought it back.
+Broadcasts are never acknowledged, so nothing on the device could see it.
+
+```cpp
+wcb.onTxStall(onTxStall);        // optional: hear about it on the loop task
+wcb.setTxWatchdog(true);         // off by default; probe every WCB_TXWD_PROBE_MS (30 s)
+
+void onTxStall(uint8_t level, uint32_t stalledMs) {
+  if (level == 2) ESP.restart(); // the library could not fix it - a reboot did, in the field
+}
+```
+
+- **The probe is a WDP SOLICIT**, the frame `?WDP,POLL` sends. A WCB answers it with an advert
+  within 0.6 s and prints nothing (unless `?DEBUG,MGMT` is on). An advert after the probe, or an
+  ACK to anything this device sent, proves the mesh hears it; an ACK also makes the next probe
+  unnecessary. Cost while healthy: one ~10-byte broadcast per interval and one advert back
+  from each board.
+- **Only boards that can answer are asked**: heard within `WCB_TXWD_HEARD_MS` (15 s) and known to
+  advertise. A fleet with WDP off, or nobody around, is never judged — no false stall.
+- **Two boards make an answer** when two or more could give one: a solicit makes every board
+  advertise, while one board's own 60 s advert landing in the window is a coincidence — one did,
+  and 1.18.0 called a dead radio recovered (HIL run 20261014-173713). With a single board, its
+  advert is enough.
+- **`WCB_TXWD_MISSES` (3) unanswered probes in a row**, `WCB_TXWD_RETRY_MS` (5 s) apart once one is
+  missed, are a stall: level 1. A stall ends only after `WCB_TXWD_RECOVER` (2) answered probes in a
+  row, and one that comes back within `WCB_TXWD_RELAPSE_MS` (3 min) of ending goes straight to
+  level 2 — the ESP-NOW restart did not hold. The library puts the mesh MAC back on the STA interface if the
+  radio lost it, restarts ESP-NOW and registers every peer again (floor, broadcast, special,
+  learned — from RAM, no NVS write). As many more misses after that are level 2, reported again
+  after each further restart the library tries; at level 2 it probes at the normal interval.
+- **Every level change is printed** with the radio's STA MAC (and whether it is still the mesh
+  MAC), its channel against the mesh channel, `esp_now_send()` errors and the internal heap —
+  the evidence a wedge leaves:
+  `[WCB_Client] mesh transmit stalled: 3 WDP solicit(s) in a row unanswered for 15 s while boards
+  are heard (STA MAC 02:05:4B:00:00:14 as set, channel 1 of mesh 1, send errors 0, internal heap
+  free … largest … min …) - restarting ESP-NOW`, then `… mesh transmit recovered: the boards
+  answer again after N s unanswered`.
+- **`onTxStall(level, stalledMs)` fires on the loop task** (from `update()`), so a callback may
+  touch flash or restart the device. Level 0 means answered again.
+- `getTxWatchStatus()` returns enabled, level, misses, probes, restarts, send errors and the ms
+  since the mesh last answered.
+- `debugTxWedge(mode)` is a **test-only fault injector**: every frame is reported as sent and
+  never reaches the radio — until the watchdog's ESP-NOW restart (1) or until reboot (2).
+  Never call it in a shipping sketch.
+
+### Channel sync (1.19.0)
+
+The ESP32 has one radio, so every board, every client and any access point one of them hosts
+share **one channel**; a device on another channel hears nothing, and nobody hears it.
+Channel sync moves the mesh together and brings strays back. It is on by default and needs
+nothing from a sketch that never moves — but a sketch should **start where the mesh last
+moved to** and **save a move** when one happens. The design is the WCB repo's
+`docs/CHANNEL_SYNC.md`; the wire format and every decision are in `src/WCB_ChanSyncWire.h`,
+a byte-identical copy of the file the WCB firmware compiles.
+
+```cpp
+wcb.setRegion("DE");                    // before begin(); default "01" (channels 1-11)
+wcb.setMeshChannel(savedChannel);       // where the last move left the mesh
+wcb.setChanSyncRank(0);                 // NaviCore only; default 100 + id, 255 = never lead
+wcb.onChannelMove([](uint8_t ch) {      // loop task (inside update())
+  saveChannel(ch);                      // persist it either way
+  return requestRestart();              // true: the host applies it (a SoftAP restarts)
+});                                     // false: the library switches the radio live
+wcb.begin();
+wcb.setIdentity("MyDevice", "1.0");     // the key travels in the WDP advert
+```
+
+- **Who leads.** Every device has a key: id, rank, pinned. A device that can lead beats one
+  that cannot (rank 255); a **pinned** device — a WCB joined to a WiFi network, whose access
+  point owns its channel — beats an unpinned one; then the lower rank; then the lower id. WCB
+  *n* has rank *n*, NaviCore 0, any other client 100 + id. A client is never pinned. **Only a
+  device that takes part leads** (its key has SYNC): one with sync off, or firmware older than
+  channel sync, cannot move or search, so it is heard but never anyone's leader — the WCB
+  firmware's rule too. The key is advertised in WDP TLV `0x14` CHAN
+  (`[channel][rank][flags][cc0][cc1]`) and decoded from every neighbor into
+  `WCBNeighbor::chan*`; a neighbor without it gets a derived key (a WCB's number, a client's
+  100 + id, a temporary peer 255; SYNC off). One WDP SOLICIT goes out after the first boot advert
+  (or 1.5 s after `begin()` with no identity), so the neighbors' keys arrive in seconds rather
+  than at their next 60 s advert. **Call `setIdentity()`**: a device that sends no advert is
+  ranked by the WCBs as if it were a WCB, and never leads.
+- **MOVE** (ETM packet type 25). The leader broadcasts the new channel 5 times, 300 ms apart,
+  and everyone switches 1.5 s after the first frame; each frame carries the time left. A
+  follower acts on the first frame of a move and refuses it when sync is off, the channel is
+  outside its region, it is already there, or a device it hears outranks the sender. A MOVE
+  heard at home while this device's own search is under way is held and judged once the search
+  is over, with the time it has waited taken off its countdown.
+- **Switching.** At the switch time `onChannelMove(channel)` is called once, on the loop task.
+  Return `false` and the library calls `esp_wifi_set_channel()` — only possible with no SoftAP
+  and no STA association. Before it does, it waits (at most 30 s) for what a channel change would
+  cut: a fragmented send, a bulk transfer, a sequence request, a sent command awaiting its ACK,
+  raw packets still arriving (an OTA, a config pull). Return `true` and the library leaves the
+  radio alone: a SoftAP (or a STA association) moves only by restarting, so save, then restart
+  from your own `loop()`, never inside the callback. Until the restart the device counts as
+  **leaving**: it starts no search, follows and announces no other move, refuses an operator
+  move, and logs `*** ... has not restarted ... OFF THE MESH ***` every minute
+  (`WCB_CHSYNC_HOST_MOVE_MS`) if the restart never comes. A host that applies the move live
+  instead calls `setMeshChannel(channel)`, which ends it. With a SoftAP up or a STA association
+  and no callback (or `false`), the library says it cannot move, and stays. ESP-NOW peers are
+  registered on channel 0 ("the current one"), so none needs registering again. After a live
+  switch the device heartbeats and re-advertises at once, and the transmit watchdog waits
+  `WCB_TXWD_HEARD_MS` before judging — a move is not a dead radio.
+- **Search** (PROBE 26 / REPLY 27). A device that leads its group and misses a board it knows
+  (a floor peer, a learned peer or the special peer, offline by the heartbeat sweep) visits
+  every other channel its region allows: switch, broadcast a PROBE, listen 150 ms. Then it takes
+  its group to a better leader it found, or visits each worse group and sends it a MOVE home.
+  A device ever seen advertising TEMPORARY or rank 255 is never missed — remembered in NVS
+  (`wcb_peers`/`csnever`), because the record that says so ages out exactly when the device has
+  gone, and is not there at all after a reboot. Not in the 40 s boot grace, only once the
+  condition has held 10 s, then attempts at 0, 1, 2, 4, 8, 16 and 32 minutes, each the gap after
+  the one before **started** (so attempts held up never run back to back); then none until a
+  reboot, `chanSyncSearchNow()`, or the condition stays clear for 10 minutes
+  (`WCB_CHSYNC_TRIGGER_RESET_MS`) — a shorter clear carries on the same schedule, so a member
+  that flaps cannot restart the seven attempts each time. It waits until the device can hop (no
+  station on its SoftAP, no STA association) and is quiet: no ensured send awaiting its ACK, no
+  fragmented send, bulk transfer, sequence request or watchdog probe in flight, and no command
+  or raw packet in or out for 3 s (`WCB_CHSYNC_QUIET_MS`; best-effort broadcasts such as
+  telemetry do not count). While the radio is away (about 1.5-2 s) `update()` sends nothing
+  else — no heartbeat, advert, retry or probe — every send the app makes returns `false` (an
+  ensured one is retried once home), and every frame received except a REPLY is dropped.
+- **Answering.** Every device with sync on answers a PROBE after `(id % 16) × 3 ms`, naming the
+  best device it hears, itself included. A searcher credits both the best a REPLY names and the
+  responder itself — so a responder that still names the searcher (its offline sweep has not
+  run yet) still tells it who is there.
+- **Region.** `setRegion(cc)` before `begin()`: `"01"` or an IDF country code (`AT AU BE BG BR
+  CA CH CN CY CZ DE DK EE ES FI FR GB GR HK HR HU IE IN IS IT JP KR LI LT LU LV MT MX NL NO NZ
+  PL PT RO SE SI SK TW US`). `begin()` applies it with `esp_wifi_set_country_code(cc, false)`
+  after WiFi starts and before the channel is set; `"01"` makes no call, unless the WiFi driver
+  restored another region from flash (the IDF keeps it there), which `"01"` then resets. If
+  WiFi is already running when `setRegion()` is called it applies at once too, so a host that
+  raises a SoftAP on 12-13 before `begin()` calls `WiFi.mode()`, then `setRegion()`, then
+  `softAP()`. Every device on the mesh needs the same region; 12-13 are legal in Europe and
+  most of the world, not in the US.
+- **Operator move.** `chanSyncMove(ch, &why)` sends a MOVE with the OPERATOR flag, which every
+  unpinned follower obeys whoever sent it, and moves this device with it. It is refused when a
+  pinned device is heard (it would stay, the mesh would go, and searching would bring everyone
+  back), within 5 s of `begin()` (`WCB_CHSYNC_VIEW_SETTLE_MS`: a pinned device may not be known
+  yet), when a SoftAP is up or the STA is associated and no `onChannelMove()` is registered,
+  while a move or search runs, and for a bad channel. `chanSyncSearchNow()` is refused in the
+  boot grace and when another device leads the group.
+- **Status.** `printChanSyncStatus(Serial)` ends in
+  `[CHSYNC:EN=1,CH=6,MAXCH=11,CC=01,RANK=105,PIN=0,LEAD=1,LRANK=1,LPIN=0,STATE=idle]`
+  (`STATE` is `idle`, `search` or `move`).
+- **Threads.** The ESP-NOW receive callback only copies these frames; every decision, send
+  and print happens in `update()`. `setChanSyncEnabled()` and `chanSyncSearchNow()` only set a
+  flag, so they are safe from a command callback; call `chanSyncMove()` and
+  `printChanSyncStatus()` from `loop()`.
+- **Needs ETM on** the WCBs (as WDP does). Firmware and libraries older than channel sync drop
+  packet types 25-27 and are left behind when the mesh moves.
 
 ---
 
@@ -768,12 +975,103 @@ wcb.setChecksum(false);   // Only if ?ETM,CHKSM,OFF on all WCBs
 | `SpecialPeer` | Talk to the out-of-band controller (e.g. NaviCore) at id 20 |
 | `NeighborDiscovery` | Learn the mesh over WDP — who's out there and what they can do |
 | `DeliveryStats` | Per-peer delivery counters, with a guided two-board bench procedure that proves each one |
-| `MgmtRelay` | Turn any ESP32 into a management relay — drive the Config Tool (Via WCB) and manage every WCB + the NaviCore over one USB port, and optionally over a WebSocket from its own SoftAP or NaviCore's  |
+| `MgmtRelay` | Turn any ESP32 into a management relay — drive the Config Tool (Via WCB) and manage every WCB + the NaviCore over one USB port, and optionally over a WebSocket from its own SoftAP or NaviCore's, with a login token (`?AUTH,<token>`). It follows the mesh when it moves (rank 255, never leads) and remembers where it went |
+| `TxWatchdog` | Turn on the transmit watchdog and reboot when the library cannot recover the mesh |
+| `ChannelSync` | Start on the channel the mesh last moved to, save a move when it happens, set the region; status, search and operator move from the Serial Monitor |
 | `AllFeatures` | Interactive "kitchen sink" — every public method in one sketch, including a `t` key that dumps per-peer delivery statistics and `z` to reset them |
 
 ---
 
 ## Changelog
+
+### 1.20.0
+
+- **Mesh results in parts** (`src/WCB_ResultWire.h`, byte-identical to the WCB firmware's,
+  host-tested there by `tests/result_parts_test.cpp`; design: WCB repo `docs/MGMT_RELAY.md` §10).
+  `requestSequence()` reads a value too long for one 2912-character reply a part at a time
+  (SEQVAL_PART_REQ 31 / SEQVAL_PART 34) and fires `onSequenceValue()` once with the whole value;
+  `WCB_SEQ_TOOBIG` now comes only from a WCB that predates it. `WcbMgmt` (and
+  `examples/MgmtRelay`, through the new `WcbMgmt::ResultPuller`) relays `?MGMT,STATS` and
+  `?MGMT,ETM,CHAR` results too long for one reply whole, a part per request (RESULT_REQ 30,
+  STATS_PART 32, ETM_PART 33), printed as they come - where it printed the WCB's `[ERROR] Result
+  too large to relay` text. A STATS / ETM part frag yields the reassembly slot to a live
+  CONFIG / STATS / ETM reply, as a config part does. `examples/MgmtRelay` is relay 1.4.
+- `WCB_CLIENT_VERSION_NUM` 12000.
+
+### 1.19.0
+
+- **Channel sync** (`setChanSyncRank`, `setChanSyncEnabled`, `setRegion`, `maxChannel`,
+  `currentChannel`, `onChannelMove`, `chanSyncSearchNow`, `chanSyncMove`,
+  `printChanSyncStatus`; on by default). The mesh follows one channel: the device that leads
+  announces a MOVE (ETM packet type 25) and everyone switches together, and a group leader that
+  misses a known board searches the other channels (PROBE 26 / REPLY 27) and either takes its
+  group to a better leader or pulls the other group home. Every device advertises its key in
+  WDP TLV `0x14` CHAN and decodes its neighbors' into `WCBNeighbor::chanValid`/`chanChannel`/
+  `chanRank`/`chanFlags`/`chanCc`. The wire format and decisions are `src/WCB_ChanSyncWire.h`,
+  byte-identical to the WCB firmware's, and the plumbing around them follows the firmware's
+  (`WCB_ChanSync.cpp`): only a device with SYNC leads, one WDP SOLICIT after boot, attempts
+  re-based on when each really started and a schedule kept across a clear shorter than 10
+  minutes, a MOVE heard during a search judged after it, a REPLY credited to its responder too,
+  and a live switch that waits (≤ 30 s) for a session it would cut. A host that applies a move
+  itself leaves the device "leaving" until it restarts (`WCB_CHSYNC_HOST_MOVE_MS` warnings); a STA
+  association is treated like a SoftAP; devices seen as temporary or rank 255 are never missed by
+  a search (NVS `wcb_peers`/`csnever`). Design: WCB repo `docs/CHANNEL_SYNC.md`. See *Channel
+  sync* above.
+- **Stored-sequence names in pages.** `requestSequenceNames()` reads a list longer than one
+  2912-character mesh reply (about 180 names): it asks for page 0 with the new 59-byte
+  SEQ_PAGE_REQ (packet type 28) ahead of the old SEQ_REQ, then for each further page, and
+  joins the type-29 pages; `onSequenceNames()` still fires once, with the whole list. The
+  split, the page header and the join are `src/WCB_SeqNamesWire.h`, byte-identical to the
+  WCB firmware's (host-tested there by `tests/seqnames_page_test.cpp`). A one-reply answer is
+  now checked whole (8 hex digits, the count equal to the names): the "[ERROR] Result too
+  large to relay" text an older WCB sends is dropped, where it read as an empty list. Design:
+  WCB repo `docs/SEQUENCE_INVENTORY.md` §3. See *Stored-sequence inventory* above.
+- `setMeshChannel()` accepts 12-13 once `setRegion()` allows them (it was 1-11 only), and
+  `begin()` falls back to `WCB_MESH_CHANNEL` with a warning for a channel the region does not
+  allow.
+- `examples/ChannelSync` is new. `examples/MgmtRelay` (relay 1.3) follows the mesh as rank 255,
+  saves the channel it was moved to, takes `?CHSYNC`, `?CHSYNC,SEARCH`, `?CHSYNC,MOVE,<ch>` and
+  `RELAY_REGION`, prints `[WDPCH:...]` lines in `?WDP,DUMP`, and its WebSocket takes a login
+  token (`?RELAY,WIFI,TOKEN,<token>|CLEAR`, `RELAY_WS_TOKEN`): `[AUTH:REQUIRED]` on open, no
+  output and no command until `?AUTH,<token>`, `[AUTH:FAIL]` closes the session and locks every
+  `?AUTH` out for 1 s — the same protocol as a WCB's and NaviCore's WebSocket. A session is its
+  serial, not its socket number: a queued command runs, and its session joins the console mirror,
+  only while that same session is open and logged in (lwIP reuses a closed socket's number for
+  the next connection). A session not logged in within 10 s is closed, and a full server evicts
+  a signed-out session before a signed-in one. A deferred restart is capped at 20 s however
+  busy the console is, so a client polling once a second cannot hold the relay on an old channel.
+- `WCB_CLIENT_VERSION_NUM` 11900.
+
+### 1.18.1
+
+- **The transmit watchdog no longer takes a coincidence for an answer.** 1.18.0 counted any advert
+  inside a probe's 2.5 s window as the answer; on a busy mesh one board's own periodic advert landed
+  there while every frame this device sent was being dropped, and a dead radio was called recovered
+  after one probe (HIL `ncmesh.tx_watchdog_reboot`, run 20261014-173713). Now two boards must
+  answer when two or more can, a stall ends only after two answered probes in a row, and a stall
+  within 3 minutes of the last one skips the ESP-NOW restart and reports level 2.
+- `WCB_CLIENT_VERSION_NUM` (11801): the library version as a number, kept equal to
+  `library.properties`, so a consumer can refuse to build against an older one.
+
+### 1.18.0
+
+- **Transmit watchdog** (`setTxWatchdog`, `onTxStall`, `getTxWatchStatus`, `debugTxWedge`; off by
+  default). Proves every 30 s, with the WDP SOLICIT `?WDP,POLL` uses, that boards this device
+  hears still hear it; after 3 unanswered probes it puts the mesh MAC back, restarts ESP-NOW and
+  re-registers every peer, and reports level 2 to the app if that does not help. Found on
+  NaviCore: after ten minutes of relayed traffic it heard every WCB and none heard it, for 20
+  minutes, until a reboot (WCB repo HIL run 20261014-084137). See *Transmit watchdog* above.
+- Every frame the library sends now goes through one wrapper (`_espSend`), which counts
+  `esp_now_send()` errors for the watchdog's report.
+
+### 1.17.2
+
+- **A config push of more than one chunk through a `WcbMgmt` host now reaches the board.**
+  `?MGMT,FRAG` with a total above 1 forwarded each chunk as a `config_frag`, the 230-byte
+  layout of a config *reply*. A WCB routes a raw frame by its size and reassembles a push only
+  from its 226-byte push struct, so the chunks were dropped and the push never ran. They now go
+  as `wcb_packet_mgmt_t`, the frame `examples/MgmtRelay` already sends. A single-chunk push was
+  never affected. (NaviCore D-NC48.)
 
 ### 1.17.1
 

@@ -12,6 +12,7 @@
 #include "../core/Json.h"
 #include "Console.h"
 class WCB_Client;
+namespace uppity { class Net; }
 // The WCB mesh (docs/REWRITE-PLAN.md §1.1, Appendix C; docs/PHASE5-BRIEF.md): off by default.
 // When on, the periscope is one more device on Greg Hulette's ESP-NOW mesh, with its own id.
 //   * The radio task (WCB_Client's receive callback) does two things only: trips the E-STOP latch
@@ -32,12 +33,14 @@ class Mesh final : public MeshReporter::Out, public Console::MeshStatus {
     struct Deps {
         Console* console = nullptr; const Settings* settings = nullptr; EstopLatch* estop = nullptr;
         Dispatcher* disp = nullptr; SnapshotPublisher* pub = nullptr; Queue* lines = nullptr;
+        Net* net = nullptr;
     };
     bool begin(const Deps& d);                    // after Net::begin (the access point must already be on the mesh channel)
     void loop(Ms now);
     bool running() const { return client_ != nullptr; }
     void printStatus(TextSink& out) override;
     void writeJson(JsonWriter& j) override;
+    void moveMesh(uint8_t channel) override;      // "#PMESHMOVE<ch>"
     // MeshReporter::Out
     bool broadcast(const char* text) override;
     bool toController(const char* text, bool ensured) override;
@@ -45,6 +48,9 @@ class Mesh final : public MeshReporter::Out, public Console::MeshStatus {
   private:
     static void onCommand(uint8_t sender, const char* text);   // radio task
     static void onStatus(uint8_t id, bool online);              // radio task
+    static bool onChannelMove(uint8_t channel);                 // loop(), from update()
+    static void onTxStall(uint8_t level, uint32_t stalledMs);   // loop(), from update()
+    void serviceChannel(Ms now, bool motorsIdle);
     void handle(const char* text, uint8_t sender, Ms now);
     void reply(const char* text);
     void sendPaced(Ms now);
@@ -52,6 +58,8 @@ class Mesh final : public MeshReporter::Out, public Console::MeshStatus {
     Deps d_;
     WCB_Client* client_ = nullptr;
     MeshReporter reporter_;
+    MeshChannelMover mover_;
+    MeshStrayWatch stray_;
     MeshTxPacer txPacer_;                         // the board's own broadcasts, in order and spaced
     bool failed_ = false;                         // WCB_Client::begin failed at boot
     std::atomic<uint32_t> rx_{0}, estops_{0}, online_{0}, dropped_{0};

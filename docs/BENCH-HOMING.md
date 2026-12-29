@@ -153,3 +153,10 @@ Not yet tried: an Android phone, Windows, Firefox (same fix, `core/NetProbe.h`).
   homes); not tried on such a rotary.
 - WCB: 7.2.1 is current and older clients keep working. Its channel sync can move the mesh without this board (vendored library
   1.17.1; 1.19.0 added it). Moving to 1.20.x is a job of its own.
+
+### Quick check on the released 4.0.0-beta.3, 2026-12-28: passed
+
+Droid Bench `2026-12-28-uppity-beta3-quick-check`, log `2026-12-28_175558_…`. `VERSION=4.0.0-beta.3 build 4c795972`. Two
+raise / turn / home / lower rounds: both homes parked on the leading edge with the switch closed at rest (`rest contact yes`,
+wiggle 2 and 4, one park move each), both lowers ended on the bottom switch (`SAFE_LOWER DONE_LIMIT`). No fault, stall or refusal
+in the log. Todd looked at the head before each drop. The released build now has motion on the droid.

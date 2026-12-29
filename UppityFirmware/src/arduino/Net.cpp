@@ -45,7 +45,8 @@ bool Net::begin(const Deps& d) {
     WiFi.mode(sta ? WIFI_AP_STA : WIFI_AP);
     WiFi.setHostname(kHost);
     WiFi.setSleep(false);
-    WiFi.softAP(apSsid_, d_.settings->apPass, channel);
+    std::snprintf(apPassLive_, sizeof apPassLive_, "%s", d_.settings->apPass);
+    WiFi.softAP(apSsid_, apPassLive_, channel);
     bool defaultPass = std::strcmp(d_.settings->apPass, "Astromech") == 0;
     apDefault_ = defaultPass;
     d_.console->printf("WIFI AP \"%s\" password %s -> http://%s  (http://%s.local)", apSsid_, defaultPass ? "\"Astromech\" (the default; #PAPPASS=<yours> to change)" : "<yours>", WiFi.softAPIP().toString().c_str(), kHost);
@@ -95,6 +96,8 @@ bool Net::begin(const Deps& d) {
     d_.console->printf("MEM=free %lu bytes, largest block %lu, once WiFi is up", static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMaxAllocHeap()));
     return true;
 }
+
+bool Net::moveAp(uint8_t channel) { return up_ && WiFi.softAP(apSsid_, apPassLive_, channel); }
 
 void Net::taskFn(void* arg) {
     Net* n = static_cast<Net*>(arg);

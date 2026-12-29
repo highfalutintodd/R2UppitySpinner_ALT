@@ -258,4 +258,46 @@ class MeshTxPacer {
     uint32_t dropped_ = 0;
 };
 
+// ---------------------------------------------------------------- channel sync (WCB 7.1+)
+//
+// The WCBs can agree to move the whole mesh to another WiFi channel. The board's access point owns its
+// radio's channel, so following means moving the access point. Upstream's way is a restart; a restart
+// makes this board forget where the mast and head are, so the access point is moved live, and a restart
+// (once everything is still) is only the last resort. Pure: Mesh.cpp does what tick() says.
+class MeshChannelMover {
+  public:
+    enum class Act : uint8_t { None, MoveAp, Arrived, Restart };
+    void begin(uint8_t channel, Ms now) { to_ = channel; since_ = now; tries_ = 0; restarted_ = false; }
+    bool moving() const { return to_ != 0; }
+    uint8_t target() const { return to_; }
+    Act tick(Ms now, uint8_t radioChannel) {
+        if (to_ == 0) return Act::None;
+        if (tries_ > 0 && radioChannel == to_) { to_ = 0; return Act::Arrived; }
+        if (tries_ < kTries && elapsed(now, since_) >= static_cast<Ms>(tries_) * kRetryMs) { ++tries_; return Act::MoveAp; }
+        if (!restarted_ && elapsed(now, since_) >= static_cast<Ms>(kTries) * kRetryMs) { restarted_ = true; return Act::Restart; }
+        return Act::None;
+    }
+  private:
+    static constexpr int kTries = 3;
+    static constexpr Ms  kRetryMs = 3000;
+    uint8_t to_ = 0; Ms since_ = 0; int tries_ = 0; bool restarted_ = false;
+};
+
+// When to look for the mesh on the other channels. A look takes the radio away for about two seconds,
+// and an E-STOP sent meanwhile is not heard, so it is only for a board that hears nobody at all, with
+// its motors off. (Left to itself the library would also look for any single missing WCB: with the dome
+// off, or WCBs older than 7.1, this board would keep leaving a mesh that is there and talking to it.)
+class MeshStrayWatch {
+  public:
+    bool tick(Ms now, bool hearsAnyone, bool motorsIdle) {
+        if (!started_ || hearsAnyone) { started_ = true; since_ = now; n_ = 0; return false; }
+        static const Ms gap[] = { 120000, 300000, 900000, 1800000 };
+        if (elapsed(now, since_) < gap[n_ < 4 ? n_ : 3] || !motorsIdle) return false;
+        since_ = now; if (n_ < 4) ++n_;
+        return true;
+    }
+  private:
+    bool started_ = false; Ms since_ = 0; int n_ = 0;
+};
+
 } // namespace uppity

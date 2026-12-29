@@ -39,6 +39,7 @@ class Net {
         EstopLatch* estop = nullptr; MotionSupervisor* sup = nullptr; WebLineQueue* lines = nullptr; LogRing* log = nullptr;
         CommandQueue* q = nullptr;                    // only for the jog lease (an atomic): the jog itself starts as a #PJOG line
     };
+    bool moveAp(uint8_t channel);                 // loop task: the access point to another channel, live; joined phones reconnect
     bool begin(const Deps& d);                    // radio, routes, task; false = WiFi disabled in settings
     bool up() const { return up_; }
     bool staConnected() const { return staState_.load() == 2; }
@@ -82,6 +83,7 @@ class Net {
     int curFd_ = -1; uint32_t curFdSince_ = 0; bool handledSince_ = false;
     uint32_t stalledDropped_ = 0, estopHits_ = 0, webEstops_ = 0;
     char apSsid_[24] = "R2Uppity";
+    char apPassLive_[33] = {};                    // the password the access point came up with (a new one waits for a restart)
     bool up_ = false, portalUp_ = false, staPauseLogged_ = false, meshOn_ = false;
     bool apDefault_ = false;                      // the access point runs on the published default password
     std::atomic<uint8_t> staState_{0};            // 0 off/idle, 1 joining, 2 connected

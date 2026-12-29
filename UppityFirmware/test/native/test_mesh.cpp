@@ -374,3 +374,39 @@ TEST(mesh_broadcasts_leave_in_order_and_spaced) {
     MeshTxPacer q; CHECK(q.push(longest.c_str()));
     q.service(0, [&](const char* t) { CHECK_EQ(std::strlen(t), kMeshPacketMax); });
 }
+
+// ---------------------------------------------------------------- channel sync (WCB 7.1+)
+
+TEST(mesh_channel_move_is_live_first_and_a_restart_last) {
+    using A = MeshChannelMover::Act;
+    MeshChannelMover m; CHECK(m.tick(0, 1) == A::None); CHECK(!m.moving());
+    m.begin(6, 1000); CHECK(m.moving());
+    CHECK(m.tick(1000, 1) == A::MoveAp);                  // at once: the whole mesh changes at this instant
+    CHECK(m.tick(1001, 1) == A::None);
+    CHECK(m.tick(1050, 6) == A::Arrived); CHECK(!m.moving()); CHECK(m.tick(60000, 6) == A::None);
+    // the access point will not move: three tries, then one restart request, never a second
+    m.begin(11, 100000); int moves = 0, restarts = 0;
+    for (Ms t = 100000; t < 200000; t += 50) { A a = m.tick(t, 1); moves += a == A::MoveAp; restarts += a == A::Restart; if (a == A::Restart) CHECK(t >= 109000); }
+    CHECK_EQ(moves, 3); CHECK_EQ(restarts, 1); CHECK(m.moving());
+    CHECK(m.tick(200000, 11) == A::Arrived);              // it got there after all
+    // a second move while one is under way replaces it
+    m.begin(6, 300000); CHECK(m.tick(300000, 1) == A::MoveAp); m.begin(3, 300100); CHECK(m.tick(300100, 6) == A::MoveAp); CHECK_EQ(m.target(), 3);
+}
+
+TEST(mesh_looks_elsewhere_only_when_it_hears_nobody_and_nothing_moves) {
+    // Todd's fleet with the dome off: WCB3 missing, two WCBs talking. It must never leave.
+    MeshStrayWatch w;
+    for (Ms t = 0; t < 7200000; t += 1000) CHECK(!w.tick(t, true, true));
+    // nobody at all: not before two minutes, and not while a motor runs
+    Ms t0 = 7200000; int looks = 0; Ms first = 0;
+    for (Ms t = t0; t < t0 + 200000; t += 1000) if (w.tick(t, false, t > t0 + 150000)) { ++looks; if (!first) first = t; }
+    CHECK_EQ(looks, 1); CHECK(first > t0 + 150000);
+    looks = 0; for (Ms t = t0 + 200000; t < t0 + 200000 + 7200000; t += 1000) looks += w.tick(t, false, true);
+    CHECK(looks >= 4); CHECK(looks <= 6);                 // then rarely: 5, 15, 30, 30... minutes
+    CHECK(!w.tick(t0 + 9000000, true, true)); CHECK(!w.tick(t0 + 9060000, false, true));   // heard again: the wait starts over
+}
+
+TEST(mesh_move_command_parses_and_the_mesh_may_not_send_it) {
+    Command c; CHECK(parseLine("#PMESHMOVE6", c)); CHECK(c.verb == Verb::Set); CHECK(std::string(c.key) == "MESHMOVE"); CHECK_EQ(c.a, 6);
+    CHECK(!meshMayRunConfig(c.verb)); CHECK(findSettingKey("MESHMOVE", 8) == nullptr);
+}

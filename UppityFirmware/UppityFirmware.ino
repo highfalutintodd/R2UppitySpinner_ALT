@@ -127,7 +127,7 @@ void setup() {
     gNet.begin(nd);
     gConsole.setNet(&gNetStatus);
     // The mesh after the access point (it must ride the AP's channel), before the control task.
-    Mesh::Deps md; md.console = &gConsole; md.settings = &gConsole.settings(); md.estop = &gEstop; md.disp = &gDisp; md.pub = &gSnapshot; md.lines = &gMeshLines;
+    Mesh::Deps md; md.console = &gConsole; md.settings = &gConsole.settings(); md.estop = &gEstop; md.disp = &gDisp; md.pub = &gSnapshot; md.lines = &gMeshLines; md.net = &gNet;
     gMesh.begin(md);
     gConsole.setMesh(&gMesh);
     bool taskOk = gTask.start(gSup);

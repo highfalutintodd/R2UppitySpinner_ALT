@@ -1,8 +1,10 @@
 #ifdef ARDUINO
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WCB_Client.h>
 #include "Mesh.h"
+#include "Net.h"
 #include "Console.h"
 #include "../../Version.h"
 
@@ -31,6 +33,12 @@ bool Mesh::begin(const Deps& d) {
     client_->setAutoJoin(false);                  // the library would write learned WCBs to flash itself; only Persist writes flash
     client_->setIdentity("Uppity Spinner", UPPITY_FW_VERSION, "v4", "periscope &PERI");   // the WCBs learn this id from it
     client_->enableSpecialPeer(kMeshControllerId); // Sabé: positions and faults go to it directly
+    // Channel sync (WCB 7.1+): follow the mesh when it moves, but never lead it and never leave it to
+    // look for a missing board while anyone is in earshot (MeshStrayWatch). Rank 255 is exactly that.
+    client_->setChanSyncRank(255);
+    client_->onChannelMove(onChannelMove);
+    client_->onTxStall(onTxStall);
+    client_->setTxWatchdog(true);                 // notices when the WCBs stop hearing this board, and restarts ESP-NOW
     bool ok = client_->begin();
     WiFi.setSleep(false);                         // modem sleep misses ESP-NOW packets
     if (!ok) {
@@ -43,6 +51,57 @@ bool Mesh::begin(const Deps& d) {
                        s.meshId, s.meshQty, s.meshMac, s.meshChannel, s.meshCrc ? "on" : "off", s.meshHbS);
     if (s.meshId > s.meshQty) d_.console->printf("MESH note: id %u is above the WCBs' quantity %u, so they reach it once they have learned it from its adverts (a minute or two after boot)", s.meshId, s.meshQty);
     return true;
+}
+
+// ---------------------------------------------------------------- the mesh's channel
+
+bool Mesh::onChannelMove(uint8_t channel) {
+    Mesh* m = gMeshSelf;
+    if (!m) return false;
+    m->d_.console->printf("MESH the mesh is moving to channel %u: the board's own WiFi goes with it (a joined phone reconnects by itself)", channel);
+    m->d_.console->meshChannelMoved(channel);     // saved at the next moment the motors are off
+    m->mover_.begin(channel, millis());
+    m->serviceChannel(millis(), false);           // the switch is now: everyone else changes at this instant
+    return true;
+}
+
+void Mesh::onTxStall(uint8_t level, uint32_t stalledMs) {
+    if (!gMeshSelf) return;
+    if (level == 0) gMeshSelf->d_.console->printf("MESH the WCBs hear this board again (after %lu s)", static_cast<unsigned long>(stalledMs / 1000));
+    else gMeshSelf->d_.console->printf("MESH the WCBs have not answered this board for %lu s: %s", static_cast<unsigned long>(stalledMs / 1000),
+                                       level == 1 ? "its radio link was restarted" : "restarting the radio link did not help; #PRESTART may, once the periscope is put away");
+}
+
+void Mesh::serviceChannel(Ms now, bool motorsIdle) {
+    uint8_t radio = 0; wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
+    esp_wifi_get_channel(&radio, &second);
+    uint8_t to = mover_.target();
+    switch (mover_.tick(now, radio)) {
+        case MeshChannelMover::Act::MoveAp:
+            if (!d_.net || !d_.net->moveAp(to)) d_.console->printf("MESH the board's own WiFi did not move to channel %u; trying again", to);
+            client_->setMeshChannel(to);
+            break;
+        case MeshChannelMover::Act::Arrived:
+            client_->setMeshChannel(to);          // tells the library it has arrived
+            d_.console->printf("MESH on channel %u with the mesh; nothing was restarted", to);
+            break;
+        case MeshChannelMover::Act::Restart:
+            d_.console->printf("MESH could not move to channel %u live (the radio is on %u): restarting onto it once nothing is moving. Until then the mesh cannot reach this board", to, radio);
+            d_.console->restartWhenIdle("mesh channel");
+            break;
+        default: break;
+    }
+    if (!mover_.moving() && stray_.tick(now, online_.load() != 0, motorsIdle)) {
+        d_.console->line("MESH no WCB heard for a while: looking for the mesh on the other channels (about 2 s)");
+        client_->chanSyncSearchNow();
+    }
+}
+
+void Mesh::moveMesh(uint8_t channel) {
+    if (!client_) { d_.console->line("MESHMOVE=refused (the mesh is not running)"); return; }
+    String why;
+    if (client_->chanSyncMove(channel, &why)) d_.console->printf("MESHMOVE=moving the mesh to channel %u in 1.5 s. WCBs older than 7.1 stay where they are", channel);
+    else d_.console->printf("MESHMOVE=refused (%s)", why.c_str());
 }
 
 // ---------------------------------------------------------------- radio task
@@ -83,7 +142,9 @@ void Mesh::loop(Ms now) {
         loggedOnline_ = on;
     }
     Snapshot s;
-    if (d_.pub->read(s)) reporter_.tick(s, now, now / 1000, UPPITY_FW_VERSION, *this);
+    bool have = d_.pub->read(s);
+    serviceChannel(now, have && !s.enabled && s.activeJob == JobKind::None);
+    if (have) reporter_.tick(s, now, now / 1000, UPPITY_FW_VERSION, *this);
     sendPaced(now);
 }
 
@@ -172,8 +233,8 @@ void Mesh::printStatus(TextSink& out) {
     uint32_t on = online_.load(); int wcbs = 0;
     for (uint8_t id = 1; id <= s.meshQty; ++id) if (on & (1u << id)) ++wcbs;
     uint32_t lastRx = lastRxMs_.load();
-    out.printf("MESH=on id=%u wcbs=%d/%u online controller=%s neighbours=%u rx=%lu ours=%lu foreign=%lu dropped=%lu estops=%lu hb=%lu lastHb=%lus ago lastRx=%s txFail=%lu txDropped=%lu",
-               s.meshId, wcbs, s.meshQty, on & (1u << kMeshControllerId) ? "online" : "not seen", client_->neighborCount(),
+    out.printf("MESH=on id=%u channel=%u wcbs=%d/%u online controller=%s neighbours=%u rx=%lu ours=%lu foreign=%lu dropped=%lu estops=%lu hb=%lu lastHb=%lus ago lastRx=%s txFail=%lu txDropped=%lu",
+               s.meshId, client_->currentChannel(), wcbs, s.meshQty, on & (1u << kMeshControllerId) ? "online" : "not seen", client_->neighborCount(),
                static_cast<unsigned long>(rx_.load()), static_cast<unsigned long>(ours_), static_cast<unsigned long>(foreign_), static_cast<unsigned long>(dropped_.load()), static_cast<unsigned long>(estops_.load()),
                static_cast<unsigned long>(reporter_.heartbeatsSent()), static_cast<unsigned long>(elapsed(millis(), reporter_.lastHeartbeatMs()) / 1000),
                lastRx ? (String(elapsed(millis(), lastRx) / 1000) + "s ago from " + String(lastFrom_.load())).c_str() : "never", static_cast<unsigned long>(txFail_), static_cast<unsigned long>(txPacer_.dropped()));

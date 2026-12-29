@@ -38,7 +38,7 @@ class Console final : public TextSink, public Sequencer::Listener, public Dispat
     };
     class NetStatus { public: virtual ~NetStatus() = default; virtual void printStatus(TextSink&) = 0; virtual bool anyClient() const = 0; virtual const char* apSsid() const = 0; };
     // The mesh's view for #PSTATUS and the page (Mesh implements it).
-    class MeshStatus { public: virtual ~MeshStatus() = default; virtual void printStatus(TextSink&) = 0; virtual void writeJson(JsonWriter&) = 0; };
+    class MeshStatus { public: virtual ~MeshStatus() = default; virtual void printStatus(TextSink&) = 0; virtual void writeJson(JsonWriter&) = 0; virtual void moveMesh(uint8_t channel) = 0; };
     void begin(const Deps& d);
     void boot();                                   // load settings, one-shot v3 import, apply; before the supervisor starts
     void update(Ms now);                           // every loop()
@@ -46,6 +46,8 @@ class Console final : public TextSink, public Sequencer::Listener, public Dispat
     void handleWebLine(const char* line);        // from the web line queue: "!STOP" or a :P/#P line
     void setNet(NetStatus* n) { net_ = n; }
     void setMesh(MeshStatus* m) { mesh_ = m; }
+    void meshChannelMoved(uint8_t channel);      // the mesh moved: keep the new channel for the next boot
+    void restartWhenIdle(const char* why) { requestRestart(1, why); }
     void stopAll(const char* why);               // the page's Stop and the mesh's &DISABLE: end the show, the chain, the job and what is queued
     void writeStateJson(JsonWriter& j);          // the console's part of /api/state (any task; plain reads)
     void writePowersJson(JsonWriter& j);         // jog / floor / cap powers for the page's labels (any task; plain reads)
