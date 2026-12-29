@@ -22,8 +22,9 @@ The page was exercised against the simulated board only. Todd's steps are the Dr
 - Stow from the top with the head turned: home parked, bottom switch reached.
 - Safe-spin measurement: four 3 % steps (each came to rest 30-33 ticks down for 34 asked), 1051 stored
   (1017 + 34), raised and homed, 886 put back. No clamp, stall or fault.
-- Two-minute show and the update check: Todd's word only. The monitor was opened after the show, so the log
-  does not hold its end (`RANDOM=off (time is up)`); the host test covers it.
+- Two-minute show: Todd ran it himself before opening the monitor and confirmed it worked fine, so its end
+  (`RANDOM=off (time is up)`) is not in the log.
+- Update check: marked as worked by Todd (the messages only; there was nothing to download yet).
 - Mesh during the run: 3 of 3 WCBs and Sabe online. The board had counted 6 E-STOP presses from the page
   before the monitor was opened.
 
