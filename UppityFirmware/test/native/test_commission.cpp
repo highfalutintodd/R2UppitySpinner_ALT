@@ -286,3 +286,97 @@ TEST(commissioning_next_after_a_motor_change_starts_over) {
     CHECK(!r.flow.start(r.g.snap())); CHECK(r.out.has("already complete"));
     r.flow.bypass(); CHECK_EQ(r.s.commissioned, 1);
 }
+
+// ---------------------------------------------------------------- #PMEASURESPIN: step 6 on its own (Greg, 2026-12-29)
+
+namespace {
+// Commissioned board, head homed at the top, then the measurement up to the point where the operator lowers.
+void measureToTurned(FlowRig& r) {
+    r.s.commissioned = 2; r.s.commissionStep = CommissionFlow::Complete; r.apply(); r.run(3);
+    r.push(JobKind::RotaryHome, 0, 0, 0); r.quiet(60000);
+    CHECK(r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));
+    CHECK_EQ(r.s.safeSpinTicks, 0);                                                 // the old height stops counting at once
+    for (int i = 0; i < 120000 && r.flow.run() == CommissionFlow::Run::Busy; ++i) r.step();
+    r.run(20);
+}
+void lowerTurned(FlowRig& r, int steps) {
+    r.g.queue.setOverride(r.g.hal.nowMs() + CommandQueue::kOverrideMs);
+    for (int i = 0; i < steps; ++i) { r.push(JobKind::LifterCreep, -30, 0, 2); r.quiet(3000); }
+}
+}
+
+TEST(measure_spin_grammar) {
+    Command c = cmdOf("#PMEASURESPIN"); CHECK(c.verb == Verb::MeasureSpin); CHECK_EQ(c.a, 1);
+    c = cmdOf("#PMEASURESPIN0"); CHECK(c.verb == Verb::MeasureSpin); CHECK_EQ(c.a, 0);
+    CHECK(cmdOf("#PMEASURESPIN5").verb != Verb::MeasureSpin);
+}
+
+TEST(measure_spin_stores_a_new_height_without_touching_commissioning) {
+    FlowRig r(false, 450);
+    measureToTurned(r);
+    CHECK(r.flow.measuring()); CHECK(r.flow.run() == CommissionFlow::Run::Idle);
+    CHECK(r.g.hal.lifter.topLimit());
+    int deg = r.g.snap().rotaryDeg; CHECK(deg > 70 && deg < 110);
+    CHECK(!r.flow.safeSpinHere(r.g.snap()));                                         // still at the top
+    r.push(JobKind::LifterCreep, -30, 0, 2); r.quiet(3000);
+    CHECK(r.g.hal.lifter.topLimit());                                                // no override: the turned head stays up
+    lowerTurned(r, 3);
+    Ticks h = r.g.snap().lifterTicks; CHECK(h > 300 && h < 400);
+    CHECK(r.flow.safeSpinHere(r.g.snap()));
+    CHECK_EQ(r.s.safeSpinTicks, h + 20);
+    CHECK(!r.flow.measuring()); CHECK(!r.flow.active());
+    CHECK_EQ(r.s.commissioned, 2); CHECK_EQ(r.s.commissionStep, CommissionFlow::Complete);
+    CHECK(!r.flow.safeSpinHere(r.g.snap()));                                         // once only
+    r.flow.measureCancel(); CHECK_EQ(r.s.safeSpinTicks, h + 20);                     // giving up afterwards changes nothing
+    r.g.queue.setOverride(0); r.push(JobKind::RotaryHome, 0, 0, 0); r.quiet(120000);
+    CHECK(r.g.snap().lastResult == JobResult::Done);                                 // raise and home from the turned, lowered head
+}
+
+TEST(measure_spin_given_up_puts_the_old_height_back) {
+    FlowRig r(false, 450);
+    measureToTurned(r); lowerTurned(r, 1);
+    CHECK(r.flow.measureCancel());
+    CHECK_EQ(r.s.safeSpinTicks, 225); CHECK(!r.flow.measuring());
+}
+
+TEST(measure_spin_estop_leaves_only_the_top_until_the_operator_decides) {
+    FlowRig r(false, 450);
+    measureToTurned(r);
+    r.g.estop.trip(EstopLatch::Source::Web, r.g.hal.nowMs()); r.run(20);
+    CHECK(!r.flow.measuring()); CHECK_EQ(r.s.safeSpinTicks, 0);
+    CHECK(r.flow.run() == CommissionFlow::Run::Failed);
+    CHECK(!r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));                        // not while latched
+    r.g.estop.release(r.g.hal.nowMs()); r.run(20);
+    CHECK(r.flow.measureStart(r.g.snap(), r.g.hal.nowMs())); r.run(5);               // again, or...
+    CHECK_EQ(r.flow.previousSafeSpin(), 225);                                        // ...the old height is still known
+    r.flow.measureCancel(); CHECK_EQ(r.s.safeSpinTicks, 225);
+}
+
+TEST(measure_spin_is_refused_when_it_cannot_be_right) {
+    FlowRig r(false, 450);
+    CHECK(!r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));                        // locked
+    r.flow.start(r.g.snap()); r.run(3);
+    r.s.commissioned = 1; r.apply(); r.run(3);
+    CHECK(!r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));                        // the flow has its own step 6
+    r.flow.stop("test"); r.s.rotaryDisabled = 1; r.apply(); r.run(3);
+    CHECK(!r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));                        // nothing turns
+    CHECK_EQ(r.s.safeSpinTicks, 225);                                                // and no refusal cleared the height
+}
+
+TEST(measure_spin_pass_never_counts_for_a_paused_commissioning_step) {
+    FlowRig r(false, 450);
+    r.flow.start(r.g.snap()); r.run(3); r.flow.stop("test");
+    measureToTurned(r); r.s.commissionStep = CommissionFlow::Rotary;                 // paused at step 4, unlocked meanwhile
+    lowerTurned(r, 3); CHECK(r.flow.safeSpinHere(r.g.snap()));
+    CHECK(r.flow.run() == CommissionFlow::Run::Passed);
+    CHECK(r.flow.start(r.g.snap())); r.run(3);
+    CHECK(!r.flow.next(r.g.snap()));                                                 // step 4 still has to run
+    CHECK_EQ(r.s.commissionStep, CommissionFlow::Rotary);
+}
+
+TEST(measure_spin_old_height_does_not_survive_a_motor_change) {
+    FlowRig r(false, 450);
+    measureToTurned(r);
+    onMotorChanged(r.s); r.flow.forgetHeight(); r.apply(); r.run(5);
+    CHECK(!r.flow.measuring()); r.flow.measureCancel(); CHECK_EQ(r.s.safeSpinTicks, 0);
+}

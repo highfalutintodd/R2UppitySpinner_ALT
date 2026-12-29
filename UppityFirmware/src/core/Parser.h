@@ -15,7 +15,9 @@
 // Phase 4 (rescue and commissioning):
 //   #POVERRIDE[1|0]  60 s safety override on / off        #PJOG{L|R}{+|-}<pct> / #PJOG0  hold-to-jog start / release
 //   #PNUDGE<+-ticks> short lifter step at the slow power   #PSETHOME  the head is lined up: this is home
-//   #PCOMMISSION[START|STOP|RUN|NEXT|RESET|BYPASS]         #PSAFESPINHERE  commissioning step 6: store the measured height
+//   #PCOMMISSION[START|STOP|RUN|NEXT|RESET|BYPASS]         #PSAFESPINHERE  store the measured height (commissioning step 6, or #PMEASURESPIN)
+//   #PMEASURESPIN  measure the safe-spin height again on a commissioned board    #PMEASURESPIN0  give up, old height back
+//   :PMG/M/A,<minutes>  a timed show: it puts the periscope away when the time is up
 namespace uppity {
 
 enum class Verb : uint8_t {
@@ -35,6 +37,7 @@ enum class Verb : uint8_t {
     SetHome,
     Commission,          // letter: 0 status, 'S' start, 'P' stop (pause), 'R' run, 'N' next, 'X' reset, 'B' bypass
     SafeSpinHere,
+    MeasureSpin,         // a = 1 start / 0 give up and put the old height back
 };
 
 struct Command {
@@ -113,7 +116,13 @@ inline bool parseLine(const char* line, Command& cmd) {
             case 'L': ++p; if (*p == 'R') { cmd.verb = Verb::LightRandom; return true; } if (!readInt(p, cmd.a)) { cmd.verb = Verb::Invalid; return true; } cmd.hasA = true; cmd.verb = Verb::Light; return true;
             case 'S': ++p; if (!readInt(p, cmd.a)) { cmd.verb = Verb::Invalid; return true; } cmd.hasA = true; cmd.verb = Verb::PlaySeq; return true;
             case 'M': ++p;
-                if (*p == 'G' || *p == 'M' || *p == 'A') { cmd.verb = Verb::RandomLevel; cmd.letter = *p; return true; }
+                if (*p == 'G' || *p == 'M' || *p == 'A') {
+                    cmd.verb = Verb::RandomLevel; cmd.letter = *p; ++p;
+                    // ",<minutes>": a mistyped limit is refused, never a show without an end. Anything else after
+                    // the letter is ignored, as v3 did.
+                    if (*p == ',') { ++p; if (!readInt(p, cmd.a) || *p != '\0' || cmd.a < 0 || cmd.a > 1440) { cmd.verb = Verb::Invalid; return true; } cmd.hasA = true; }
+                    return true;
+                }
                 // ":PM0" is off. It used to start random mode, as v3 did with anything it did not know after ":PM".
                 if (p[0] == '0' && p[1] == '\0') { cmd.verb = Verb::RandomLevel; cmd.letter = '0'; return true; }
                 cmd.verb = Verb::Random;
@@ -165,6 +174,8 @@ inline bool parseLine(const char* line, Command& cmd) {
     }
     if (std::strcmp(p, "SETHOME") == 0) { cmd.verb = Verb::SetHome; return true; }
     if (std::strcmp(p, "SAFESPINHERE") == 0) { cmd.verb = Verb::SafeSpinHere; return true; }
+    if (std::strcmp(p, "MEASURESPIN") == 0) { cmd.verb = Verb::MeasureSpin; cmd.a = 1; return true; }
+    if (std::strcmp(p, "MEASURESPIN0") == 0) { cmd.verb = Verb::MeasureSpin; cmd.a = 0; return true; }
     if (startsWith(p, "COMMISSION") && !startsWith(p, "COMMISSIONED")) {
         static const struct { const char* w; char l; } kWords[] = { { "", 0 }, { "START", 'S' }, { "STOP", 'P' }, { "RUN", 'R' }, { "NEXT", 'N' }, { "RESET", 'X' }, { "BYPASS", 'B' } };
         cmd.verb = Verb::Invalid;

@@ -180,7 +180,7 @@ struct CmdRig : Sequencer::Listener, Dispatcher::ConfigHandler {
         g.boot();
     }
     void onLight(int m) override { lights = m; ++lightSets; }
-    void onRandom(const Command& c) override { if (c.verb == Verb::RandomLevel && c.letter == '0') dir.stop("command"); else if (c.verb == Verb::RandomLevel) dir.startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, g.hal.nowMs()); else if (c.hasA || c.hasB || c.hasC || c.hasD) dir.startParams(c, limits(), g.hal.nowMs()); else dir.startLevel(1, g.hal.nowMs()); }
+    void onRandom(const Command& c) override { if (c.verb == Verb::RandomLevel && c.letter == '0') dir.stop("command"); else if (c.verb == Verb::RandomLevel) dir.startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, g.hal.nowMs(), c.hasA ? c.a : 0); else if (c.hasA || c.hasB || c.hasC || c.hasD) dir.startParams(c, limits(), g.hal.nowMs()); else dir.startLevel(1, g.hal.nowMs()); }
     void onRandomStop() override { if (dir.active()) ++randomStops; dir.stop("command"); }
     int homeStarts() const { int n = 0; for (auto& e : g.log) if (e.code == Ev::JobStart && e.a == (int)JobKind::RotaryHome) ++n; return n; }
     void onEstop() override { ++estops; g.estop.trip(EstopLatch::Source::Sequence, g.hal.nowMs()); }
@@ -504,4 +504,38 @@ TEST(random_mode_off_command_ends_it_and_never_starts_it) {
     r.runUntilQuiet(120000); int n = r.g.count(Ev::JobStart); r.run(60000);
     CHECK_EQ(r.g.count(Ev::JobStart), n);                                  // the action under way finished; nothing new started
     Command c; CHECK(parseLine(":PM", c)); CHECK(c.verb == Verb::Random); CHECK(parseLine(":PM,80,80,1,2", c)); CHECK(c.verb == Verb::Random); CHECK_EQ(c.a, 80);
+}
+
+// ---------------------------------------------------------------- timed shows (":PMG,<minutes>", Greg 2026-12-29)
+
+TEST(timed_show_grammar) {
+    Command c; parseLine(":PMG", c); CHECK(c.verb == Verb::RandomLevel); CHECK(!c.hasA);
+    parseLine(":PMA,10", c); CHECK(c.verb == Verb::RandomLevel); CHECK(c.letter == 'A'); CHECK(c.hasA); CHECK_EQ(c.a, 10);
+    parseLine(":PMM,0", c); CHECK(c.verb == Verb::RandomLevel); CHECK_EQ(c.a, 0);                 // 0 = no limit
+    for (const char* bad : { ":PMG,", ":PMG,x", ":PMG,-5", ":PMG,5x", ":PMG,99999" }) { parseLine(bad, c); CHECK(c.verb == Verb::Invalid); }   // never a show without an end
+    parseLine(":PM,80,80,1,2", c); CHECK(c.verb == Verb::Random); CHECK_EQ(c.a, 80);
+}
+
+TEST(timed_show_ends_by_itself_and_puts_the_periscope_away) {
+    CmdRig r; r.line(":PMM,2"); r.run(1000);
+    CHECK(r.dir.active()); CHECK(r.dir.secondsLeft(r.g.hal.nowMs()) > 110); CHECK(r.out.has("for 2 min"));
+    r.run(115000); CHECK(r.dir.active());                                    // still going just before the time is up
+    r.runUntilQuiet(180000);
+    CHECK(!r.dir.active()); CHECK(r.out.has("RANDOM=off (time is up)"));
+    CHECK_EQ(r.dir.secondsLeft(r.g.hal.nowMs()), -1);
+    CHECK(r.g.hal.lifter.bottomLimit());                                      // down on its switch
+    CHECK(r.g.snap().lastResult == JobResult::DoneLimit);
+    int off = 0; for (auto& e : r.g.log) if (e.code == Ev::LightKit && e.a == 1) ++off;
+    CHECK(off > 0);                                                          // and the light kit off
+    int n = r.g.count(Ev::JobStart); r.run(60000); CHECK_EQ(r.g.count(Ev::JobStart), n);
+}
+
+TEST(timed_show_limit_belongs_to_one_show) {
+    CmdRig r; r.line(":PMG,1"); r.run(5000);
+    r.line(":PMG"); CHECK_EQ(r.dir.secondsLeft(r.g.hal.nowMs()), -1);         // started again without a limit
+    r.run(120000); CHECK(r.dir.active());
+    r.line(":PMG,1"); r.line(":PM0"); r.runUntilQuiet(120000);
+    int n = r.g.count(Ev::JobStart); r.run(90000); CHECK_EQ(r.g.count(Ev::JobStart), n);   // stopped by hand: no late put-away
+    r.line(":PMG,1"); r.run(2000); r.line(":PP100"); r.runUntilQuiet(60000);
+    r.run(90000); CHECK(r.g.hal.lifter.topLimit());                          // a command ended the show: it stays where it was sent
 }

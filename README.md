@@ -8,7 +8,7 @@ ReelTwo library or any of the original code. It runs on the same board with the 
 every `:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé
 buttons, WCB stored commands and DroidNet buttons carry over.
 
-> **4.0.0-beta.4 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
+> **4.0.0-beta.5 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
 > lifter, Sabé and three WCBs. It has not yet run on a 6.3:1 or IA-Parts lifter, or on anyone
 > else's rotary. If you test it, please report what happened (see
 > [Reporting a problem](#reporting-a-problem)). For an event where you cannot afford surprises,
@@ -60,7 +60,7 @@ buttons, WCB stored commands and DroidNet buttons carry over.
 - Every `:P…` and `#P…` command and chaining with `:`, the board ID prefix, the light kit modes,
   random mode (gentle, medium, aggressive), the three lifter motor profiles, expert mode for the
   19:1, the trigger inputs, the status LED.
-- The board's own WiFi network and the web page at `http://192.168.4.1`.
+- The board's own WiFi network and the web page at `http://uppity.local` (or `http://192.168.4.1`).
 
 The full command list is in [docs/COMMANDS.md](docs/COMMANDS.md).
 
@@ -137,7 +137,8 @@ the beta, for reference. They are not used by v4.)
 
 1. **Join the board's WiFi.** Its name is `R2Uppity-` followed by four characters from the
    board's own address, for example `R2Uppity-1390`. The password is `Astromech`. Then open
-   `http://192.168.4.1` in your browser. While your phone is on this network, apps that need the
+   `http://uppity.local` in your browser, typing the `http://` the first time. If your phone does not
+   know that name (some older Android phones), use `http://192.168.4.1`. While your phone is on this network, apps that need the
    internet won't work.
 2. **Change that password.** Everyone who has read a README knows `Astromech`, so anyone near
    your droid could join and drive the periscope. The page shows a warning banner until you do:
@@ -167,7 +168,7 @@ the beta, for reference. They are not used by v4.)
    top counts as clear for turning the head.
 
 4. **Optional: join your home WiFi** (**Setup → WiFi**). The board's own network stays up too, and
-   the page is then also at `http://uppity.local` or the address the board prints at boot.
+   the page is then at `http://uppity.local` from there too, or at the address the board prints at boot.
 
 ---
 
@@ -175,10 +176,10 @@ the beta, for reference. They are not used by v4.)
 
 **The web page** has four parts:
 
-- **Operate:** up, down and the height presets; home and the rotary presets; random mode
-  (gentle, medium, aggressive), Stop, and the light kit modes.
+- **Operate:** one button that stows the periscope; up, down and the height presets; home and the rotary presets; random mode
+  (gentle, medium, aggressive, with a time limit if you like), Stop, and the light kit modes.
 - **Setup:** commissioning, motor and calibration, tuning, the serial port, WiFi, the mesh,
-  firmware upload, and the light or dark theme.
+  firmware updates, and the light or dark theme.
 - **Diagnostics:** the switches and encoders live, the rotary test, the board's log, and the full
   configuration in a form you can paste back.
 - **Rescue:** for a stuck periscope. A 60-second safety override, hold-to-jog for each motor, small
@@ -196,7 +197,11 @@ boards are ignored without a word. See [docs/COMMANDS.md](docs/COMMANDS.md).
 **Trigger inputs:** the three inputs, read as a number from 1 to 7, play the stored sequence with
 that number (`:PS1` … `:PS7`).
 
-**Updating:** **Setup → Firmware → Choose File** with the `…-update.bin` from a release, then
+**Updating:** **Setup → Firmware → Check for an update** gets the newest release from GitHub and
+installs it. Your phone or computer does the downloading, so it needs internet at that moment. On
+the board's own WiFi there is none: leave the page open, switch to your home WiFi or mobile data,
+tap Check, then come back to the board's WiFi and tap Install. Or by hand:
+**Setup → Firmware → Choose File** with the `…-update.bin` from a release, then
 **Upload**. The page refuses while a motor is running. (The board also answers `espota.py`, with
 the board's own network password as the update password.)
 
@@ -215,7 +220,7 @@ A board numbered above the WCBs' quantity works on WCB 7.0.1: the WCBs learn it 
 announcements.
 
 **What it costs:** while the mesh is on, the board does not join your home WiFi. The page is then
-only on the board's own network, at `http://192.168.4.1`. Turning the mesh off brings everything
+only on the board's own network, at `http://uppity.local` (or `http://192.168.4.1`). Turning the mesh off brings everything
 back after a restart.
 
 **What the mesh may not do:** change settings, run commissioning, unlock, restart, or use the
@@ -277,7 +282,7 @@ banner says which. **Home the head** (it rises first if it needs to), then lower
 **After power-up it only goes up.** The mast was somewhere between the switches, so the board does
 not know its height. Send it up once; the top switch tells it.
 
-**The page is not at 192.168.4.1.** Check that your phone joined the board's own network, not your
+**The page does not open.** Try `http://192.168.4.1` instead of `http://uppity.local`. Check that your phone joined the board's own network, not your
 home WiFi. With the mesh on, the board is never on your home WiFi.
 
 **The light kit cycles through every mode and ignores `:PL<n>`.** If you run the

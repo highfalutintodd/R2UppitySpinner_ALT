@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.0.0-beta.5 — 2026-12-29 (pre-release for testers)
+
+Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Most of this comes
+from the first outside tester's notes.
+
+**New**
+- **Stow Periscope**, at the top of Operate: ends the show, homes the head, lights off, mast down (`:PH`).
+- **A time limit for the show:** 2, 5, 10 or 30 minutes on the page, or `:PMG,<minutes>` (also `:PMM`, `:PMA`).
+  When the time is up the last action finishes and the periscope is stowed.
+- **Measure the safe-spin height again** without commissioning again: Setup → Tuning, or `#PMEASURESPIN`.
+  Do this after moving a periscope from the bench into the dome.
+- **Your settings now**, under Setup → Commissioning: every number in use and whether it was measured, typed
+  in or a guess. Fields where 0 means "the measured one" show the number in use.
+- **Check for an update** under Setup → Firmware: your phone or computer gets the newest release from GitHub
+  and hands it to the board.
+
+**Changed**
+- Lifter buttons read "Up (100%)" and "Down (0%)"; lifter and rotary speeds are Slow / Normal / Fast.
+- The page and the instructions give `http://uppity.local` first; `http://192.168.4.1` still works.
+- "Mesh" is now called "WCB Mesh" on the page.
+- The Bean & Bear Droid Works logo is on the page.
+
 ## 4.0.0-beta.4 — 2026-12-28 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning.

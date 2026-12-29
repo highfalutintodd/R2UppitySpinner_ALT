@@ -49,7 +49,7 @@ bool Net::begin(const Deps& d) {
     WiFi.softAP(apSsid_, apPassLive_, channel);
     bool defaultPass = std::strcmp(d_.settings->apPass, "Astromech") == 0;
     apDefault_ = defaultPass;
-    d_.console->printf("WIFI AP \"%s\" password %s -> http://%s  (http://%s.local)", apSsid_, defaultPass ? "\"Astromech\" (the default; #PAPPASS=<yours> to change)" : "<yours>", WiFi.softAPIP().toString().c_str(), kHost);
+    d_.console->printf("WIFI AP \"%s\" password %s -> http://%s.local  (or http://%s)", apSsid_, defaultPass ? "\"Astromech\" (the default; #PAPPASS=<yours> to change)" : "<yours>", kHost, WiFi.softAPIP().toString().c_str());
     // Everyone has read the default in a README: at an event, anyone in range could join and drive the periscope.
     if (defaultPass) d_.console->line("WIFI WARNING: the board's own network uses the published default password; anyone nearby can join it and drive the periscope. Set your own on the page: Setup -> WiFi (8-32 characters; takes effect after a restart).");
     WiFi.onEvent([](WiFiEvent_t ev, WiFiEventInfo_t info) {
@@ -69,8 +69,8 @@ bool Net::begin(const Deps& d) {
         }
     });
     if (meshOn_) {
-        d_.console->printf("WIFI mesh mode: access point on the mesh channel %u, home network not joined%s. The page is at http://%s on \"%s\" (#PMESH0 and #PRESTART to go back)",
-                           channel, d_.settings->staSsid[0] ? " (it stays stored)" : "", WiFi.softAPIP().toString().c_str(), apSsid_);
+        d_.console->printf("WIFI mesh mode: access point on the mesh channel %u, home network not joined%s. The page is at http://%s.local (or http://%s) on \"%s\" (#PMESH0 and #PRESTART to go back)",
+                           channel, d_.settings->staSsid[0] ? " (it stays stored)" : "", kHost, WiFi.softAPIP().toString().c_str(), apSsid_);
     } else if (sta) {
         WiFi.setAutoReconnect(false);             // our own schedule (Sabé): stock reconnect hammers a missing network and disturbs the AP
         staNextTryMs_ = millis();                 // first try at once

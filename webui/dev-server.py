@@ -142,6 +142,7 @@ class Sim:
         if self.acc and self.job == "NONE" and self.accWait and t > self.accWait: self.accWait = 0; self.accNext()
 
     # ---- commissioning (the device-side flow, simplified)
+    showEnd = 0; measuring = False
     acc = None; accWait = 0; jobStart = 0; revs = 3
     def cmPass(self, msg): self.cm.update(run="passed", msg=msg); self.say("COMMISSION=step %d passed: %s (#PCOMMISSIONNEXT)" % (self.cm["step"], msg))
     def cmFail(self, msg): self.cm.update(run="failed", msg=msg); self.say("COMMISSION=step %d FAILED: %s" % (self.cm["step"], msg))
@@ -207,9 +208,9 @@ class Sim:
                     "alignment": "suspect" if self.suspect else "ok", "commissioning": self.cm["active"],
                     "last": {"job": self.last[0], "result": self.last[1], "reason": self.last[2], "id": self.ids},
                     "override": ovr, "commissioned": self.cfg["COMMISSIONED"], "tick": {"maxUs": 46, "late": 0},
-                    "random": {"on": self.random, "level": self.cfg["AGGRESSION"]}, "seq": bool(self.acc), "light": self.light, "safeSpin": self.cfg["SAFESPIN"], "travelSet": tr,
+                    "random": {"on": self.random, "level": self.cfg["AGGRESSION"], "left": max(0, int(self.showEnd - time.time())) if self.random and self.showEnd else -1}, "seq": bool(self.acc), "light": self.light, "safeSpin": self.cfg["SAFESPIN"], "travelSet": tr,
                     "persist": "saved", "theme": self.cfg["THEME"], "build": self.build, "inputs": 0, "expander": True,
-                    "commission": {"step": self.cm["step"], "name": STEPS[self.cm["step"]], "active": self.cm["active"], "run": self.cm["run"], "msg": self.cm["msg"], "detail": self.cm["detail"], "prevSafeSpin": self.cm["prevSafeSpin"]},
+                    "commission": {"step": self.cm["step"], "name": STEPS[self.cm["step"]], "active": self.cm["active"], "run": self.cm["run"], "msg": self.cm["msg"], "detail": self.cm["detail"], "prevSafeSpin": self.cm["prevSafeSpin"], "measuring": self.measuring},
                     "log": len(self.log),
                     "mesh": self.mesh_json(),
                     "wifi": {"ap": "R2Uppity-SIM0", "apDefault": not self.strings["APPASS"], "clients": 1, "sta": "up", "ssid": self.strings["SSID"], "ip": "127.0.0.1", "rssi": -61, "host": "uppity", "estopPort": 81, "estopHits": 0, "webEstops": 0, "stalled": 0, "memFree": 61440, "memLow": 38912, "memMax": 31732}}
@@ -221,7 +222,7 @@ class Sim:
             m = self.cfg["MOTOR"]; cap = 75 if m == 1 and not self.cfg["EXPERT"] else 100; prof = [65, 45, 30][m]
             cal = self.cal["valid"] and self.cal["motor"] == m
             c["cal"] = dict(self.cal, applies=cal)
-            c["pw"] = {"floorUp": self.cfg["MINUP"] or (self.cal["minUp"] // 10 if cal else prof), "floorDown": self.cfg["MINDOWN"] or (self.cal["minDown"] // 10 if cal else prof),
+            c["pw"] = {"approach": self.cfg["APPROACH"] or 30, "floorUp": self.cfg["MINUP"] or (self.cal["minUp"] // 10 if cal else prof), "floorDown": self.cfg["MINDOWN"] or (self.cal["minDown"] // 10 if cal else prof),
                        "slowUp": self.cal["minUp"] // 10 if cal else prof, "slowDown": self.cal["minDown"] // 10 if cal else prof, "cap": cap,
                        "rotaryMin": self.cfg["ROTARYMIN"], "rotarySlow": max(12, self.cfg["ROTARYMIN"] * 2 // 3), "profile": PROFILES[m], "travel": self.travel()}
             c["fw"] = "4.0.0-beta.1"; c["build"] = self.build
@@ -326,17 +327,28 @@ class Sim:
             say("SETHOME=requested (the head's position now becomes home)"); say("HOME SET by the operator (the head was at 290 ticks, LATCHED): this position is home now"); return
         m = re.match(r"#PCOMMISSION(START|STOP|RUN|NEXT|RESET|BYPASS)?$", line)
         if m: self.commission(m.group(1) or ""); return
+        if line == "#PMEASURESPIN":
+            cm = self.cm
+            why = "commissioning is active: its step 6 measures it" if cm["active"] else "the motors are locked: run commissioning first" if self.locked() else "something is still moving" if self.job != "NONE" else "E-STOP latched: reset it first" if self.estop else None
+            if why: say("MEASURESPIN=refused (%s)" % why); return
+            if self.cfg["SAFESPIN"]: cm["prevSafeSpin"] = self.cfg["SAFESPIN"]
+            self.cfg["SAFESPIN"] = 0; self.measuring = True; cm.update(run="busy", msg="raising to the top"); say("MEASURESPIN=started")
+            self.begin("SEEK", "SEEK"); self.target = self.travel(); self.jobKind = "cm-raise"; return
+        if line == "#PMEASURESPIN0":
+            self.measuring = False
+            if not self.cfg["SAFESPIN"]: self.cfg["SAFESPIN"] = self.cm["prevSafeSpin"]
+            self.cm.update(run="idle", msg="not measured: the height is %d ticks, as before" % self.cfg["SAFESPIN"]); say("MEASURESPIN=off (safe-spin height %d)" % self.cfg["SAFESPIN"]); return
         if line == "#PSAFESPINHERE":
             cm = self.cm; turned = min(self.rot % 360, 360 - self.rot % 360) >= 45
             why = None
-            if not cm["active"] or cm["step"] != 6: why = "only in commissioning step 6, after lowering the turned head"
+            if not self.measuring and (not cm["active"] or cm["step"] != 6): why = "only in commissioning step 6, after lowering the turned head"
             elif self.job != "NONE": why = "wait until nothing moves"
             elif self.lifter >= self.travel() - 1: why = "the mast is still at the top: lower it first"
             elif not turned: why = "the head is within 45 degrees of home: turn it at the top first"
             if why: say("SAFESPINHERE=refused (%s)" % why); return
             margin = max(20, self.travel() * 3 // 100); v = int(self.lifter) + margin
             self.cfg["SAFESPIN"] = v if v < self.travel() else 0
-            cm.update(run="passed", msg="stored %d ticks (%d %%): measured %d + %d margin" % (v, v * 100 // self.travel(), self.lifter, margin), detail=v)
+            cm.update(run="passed", msg="stored %d ticks (%d %%): measured %d + %d margin" % (v, v * 100 // self.travel(), self.lifter, margin), detail=v, prevSafeSpin=0); self.measuring = False
             say("SAFESPIN=%d (saved; %s). Next: raise and bring the head home (:PA0), end the override (#POVERRIDE0)" % (self.cfg["SAFESPIN"], cm["msg"])); return
         m = re.match(r"#PROTARYTEST(\d*)$", line)
         if m:
@@ -374,7 +386,11 @@ class Sim:
         if m: self.begin("SPIN", "SPIN"); self.spin = int(m.group(1)); self.random = False; say("QUEUED=SPIN id=%d" % self.ids); return
         m = re.match(r":PL(\d)", line)
         if m: self.light = int(m.group(1)); say("LIGHT=%d" % self.light); return
-        if line.startswith(":PM"): self.random = True; say("RANDOM=on level=1 (medium)"); return
+        if line == ":PM0": self.random = False; say("RANDOM=off"); return
+        m = re.match(r":PM([GMA]?)(?:,(\d+))?$", line)
+        if m:
+            n = int(m.group(2) or 0); self.random = True; self.showEnd = time.time() + n * 60 if n else 0
+            say("RANDOM=on level=%s%s" % (m.group(1) or "M", " for %d min, then the periscope is stowed" % n if n else "")); return
         say("INVALID=" + line)
 
     def restart(self):

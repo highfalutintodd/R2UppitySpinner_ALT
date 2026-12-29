@@ -18,13 +18,19 @@ class RandomDirector {
 
     void begin(RandomSource& rng, TextSink& out) { rng_ = &rng; out_ = &out; }
 
-    // ":PM" (level from settings) or ":PMG/M/A".
-    void startLevel(int level, Ms now) {
+    static constexpr int kMaxMinutes = 1440;
+    // ":PM" (level from settings) or ":PMG/M/A", with an optional time limit (0 = until stopped).
+    void startLevel(int level, Ms now, int minutes = 0) {
+        minutes = clampv<int>(minutes, 0, kMaxMinutes);
+        limited_ = minutes > 0; endAt_ = now + static_cast<Ms>(minutes) * 60000u;
         param_ = false; level_ = clampv<int>(level, 0, 2); active_ = true; running_ = false; dueAt_ = now; actions_ = 0;
-        out_->printf("RANDOM=on level=%d (%s)", level_, level_ == 0 ? "gentle" : level_ == 1 ? "medium" : "aggressive");
+        const char* name = level_ == 0 ? "gentle" : level_ == 1 ? "medium" : "aggressive";
+        if (limited_) out_->printf("RANDOM=on level=%d (%s) for %d min, then the periscope is stowed", level_, name, minutes);
+        else out_->printf("RANDOM=on level=%d (%s)", level_, name);
     }
     // ":PM,lift,rot,min,max" — v3's parameterised mode; missing arguments take v3's defaults.
     void startParams(const Command& c, const Limits& lim, Ms now) {
+        limited_ = false;
         param_ = true; active_ = true; running_ = false; dueAt_ = now; actions_ = 0;
         pLift_ = c.hasA ? clampv<int32_t>(c.a, lim.lifterMinPct, 100) : lim.lifterMinPct + 5;
         pRot_  = c.hasB ? clampv<int32_t>(c.b, lim.rotaryMinPct, 100) : lim.rotaryMinPct + 5;
@@ -40,6 +46,13 @@ class RandomDirector {
     void setLightPolicy(uint8_t p) { lightPolicy_ = p > 8 ? 0 : p; }
     uint8_t lightPolicy() const { return lightPolicy_; }
     uint32_t actions() const { return actions_; }
+    int level() const { return param_ ? -1 : level_; }
+    // Seconds left of a timed show; -1 without a limit. 0 while its last action finishes.
+    int32_t secondsLeft(Ms now) const {
+        if (!active_ || !limited_) return -1;
+        int32_t ms = static_cast<int32_t>(endAt_ - now);
+        return ms <= 0 ? 0 : (ms + 999) / 1000;
+    }
 
     // Call every loop tick. Fills `out` with the next chain when one is due and the sequencer
     // is idle; returns the element count (0 = nothing to do yet).
@@ -49,6 +62,13 @@ class RandomDirector {
         // the newest when full. Seeing the latch here too means the show never resumes after a reset.
         if (s.estop) { stop("ESTOP"); return 0; }
         if (running_) { if (!sequencerIdle) return 0; running_ = false; dueAt_ = now + nextDelayMs_; }
+        // Time up: the action under way has finished, so put the periscope away like a typed ":PH"
+        // (home the head, light kit off, down). The safety policy applies to it like to any other.
+        if (limited_ && sequencerIdle && static_cast<int32_t>(now - endAt_) >= 0) {
+            stop("time is up");
+            Command c; c.verb = Verb::SafeLower; out[0] = c;
+            return 1;
+        }
         if (!sequencerIdle || static_cast<int32_t>(now - dueAt_) < 0) return 0;
         int base = 0;
         if (lightPolicy_ == 8 || (lightPolicy_ >= 1 && actions_ == 0)) {
@@ -149,7 +169,8 @@ class RandomDirector {
     }
 
     RandomSource* rng_ = nullptr; TextSink* out_ = nullptr;
-    bool active_ = false, running_ = false, param_ = false;
+    bool active_ = false, running_ = false, param_ = false, limited_ = false;
+    Ms endAt_ = 0;
     uint8_t lightPolicy_ = 0;
     int level_ = 1;
     int pLift_ = 50, pRot_ = 45, pMin_ = 1, pMax_ = 5;

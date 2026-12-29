@@ -68,7 +68,8 @@ void Console::writeStateJson(JsonWriter& j) {
     j.key("mesh");
     if (mesh_) mesh_->writeJson(j);
     else { j.beginObject(); j.kv("enabled", s_.meshEnabled != 0); j.kv("on", false); j.kv("missing", meshMissing(s_) ? meshMissing(s_) : ""); j.endObject(); }
-    j.key("random"); j.beginObject(); j.kv("on", d_.dir->active()); j.kv("level", static_cast<int>(s_.aggressiveness)); j.endObject();
+    j.key("random"); j.beginObject(); j.kv("on", d_.dir->active()); j.kv("level", d_.dir->active() ? d_.dir->level() : static_cast<int>(s_.aggressiveness));
+    j.kv("left", static_cast<long>(d_.dir->secondsLeft(millis()))); j.endObject();   // seconds of a timed show; -1 = no limit
     j.kv("seq", d_.seq->active());
     j.kv("light", static_cast<int>(d_.i2c->lightKit()));
     j.kv("safeSpin", static_cast<long>(s_.safeSpinTicks));
@@ -81,7 +82,7 @@ void Console::writeStateJson(JsonWriter& j) {
     j.key("commission"); j.beginObject();
     j.kv("step", static_cast<int>(flow_.step())); j.kv("name", CommissionFlow::stepName(flow_.step())); j.kv("active", flow_.active());
     j.kv("run", CommissionFlow::runName(flow_.run())); j.kv("msg", flow_.message()); j.kv("detail", static_cast<long>(flow_.detail()));
-    j.kv("prevSafeSpin", static_cast<long>(flow_.previousSafeSpin()));
+    j.kv("prevSafeSpin", static_cast<long>(flow_.previousSafeSpin())); j.kv("measuring", flow_.measuring());
     j.endObject();
 }
 
@@ -90,6 +91,7 @@ void Console::writePowersJson(JsonWriter& j) {
     j.beginObject();
     j.kv("floorUp", static_cast<int>(p.floorUp / 10)); j.kv("floorDown", static_cast<int>(p.floorDown / 10));
     j.kv("slowUp", static_cast<int>(p.slowUp / 10)); j.kv("slowDown", static_cast<int>(p.slowDown / 10)); j.kv("cap", static_cast<int>(p.cap / 10));
+    j.kv("approach", static_cast<int>(s_.approachPowerPct ? s_.approachPowerPct : profileFor(static_cast<LifterMotor>(s_.motor)).defaultSeekBottomPowerPct));
     j.kv("rotaryMin", static_cast<int>(p.rotaryMinPct)); j.kv("rotarySlow", static_cast<int>(p.rotarySlowPct));
     j.kv("profile", profileFor(static_cast<LifterMotor>(s_.motor)).name);
     j.kv("travel", static_cast<long>(effectiveTravel(s_, cal_)));
@@ -293,10 +295,15 @@ void Console::onRescue(const Command& c, ReqSource src) {
     }
 }
 
-void Console::onCommission(const Command& c) {
+void Console::onCommission(const Command& c, ReqSource src) {
     Snapshot snap; if (!d_.pub->read(snap)) { line("BUSY"); return; }
     switch (c.verb) {
         case Verb::SafeSpinHere: flow_.safeSpinHere(snap); return;
+        case Verb::MeasureSpin:
+            // the operator lowers a turned head by eye afterwards: someone has to be standing there
+            if (src != ReqSource::SerialUsb && src != ReqSource::Web) { line("MEASURESPIN=refused (only from the USB console or the web page)"); return; }
+            if (c.a) flow_.measureStart(snap, millis()); else flow_.measureCancel();
+            return;
         case Verb::Commission:
             switch (c.letter) {
                 case 'S': flow_.start(snap); return;
@@ -328,7 +335,7 @@ void Console::onRandom(const Command& c) {
         if (d_.dir->active()) stopRandom("command"); else line("RANDOM=off");
         return;
     }
-    if (c.verb == Verb::RandomLevel) d_.dir->startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, now);
+    if (c.verb == Verb::RandomLevel) d_.dir->startLevel(c.letter == 'G' ? 0 : c.letter == 'M' ? 1 : 2, now, c.hasA ? c.a : 0);
     else if (c.hasA || c.hasB || c.hasC || c.hasD) d_.dir->startParams(c, limits(), now);
     else d_.dir->startLevel(s_.aggressiveness, now);
 }
@@ -359,7 +366,7 @@ void Console::onConfig(const Command& c, const char* raw, ReqSource src) {
     }
     switch (c.verb) {
         case Verb::Override: case Verb::Jog: case Verb::Nudge: case Verb::SetHome: onRescue(c, src); break;
-        case Verb::Commission: case Verb::SafeSpinHere: onCommission(c); break;
+        case Verb::Commission: case Verb::SafeSpinHere: case Verb::MeasureSpin: onCommission(c, src); break;
         case Verb::Resume: line(d_.estop->release(millis()) ? "ESTOP=released" : "ESTOP=not_latched"); break;
         case Verb::State: printState(); break;
         case Verb::Status: printStatus(); break;
@@ -459,7 +466,7 @@ void Console::setKey(const Command& c) {
     bool changed = std::memcmp(&before, &s_, sizeof s_) != 0;
     const char* note = "";
     if (std::strcmp(k->name, "MOTOR") == 0 && before.motor != s_.motor) {
-        onMotorChanged(s_);
+        onMotorChanged(s_); flow_.forgetHeight();
         note = " (new profile: LOCKED again, travel/safe-spin/min powers cleared, calibration ignored until #PSC, commissioning back to step 1)";
     } else if (std::strcmp(k->name, "INVERT") == 0) note = " (re-referenced from the limit switches)";
     else if (std::strcmp(k->name, "TRAVEL") == 0 && s_.safeSpinTicks) note = " (SAFESPIN kept: it is ticks above the bottom switch, not a share of travel)";
@@ -481,7 +488,7 @@ void Console::setKey(const Command& c) {
 // What turning the mesh on means, said before it happens (docs/PHASE5-BRIEF.md scope item 5).
 void Console::noteMesh() {
     const char* ap = net_ ? net_->apSsid() : "R2Uppity-....";
-    printf("MESH note: after #PRESTART the board joins the WCB mesh and stays OFF your home network; the page is then only at http://192.168.4.1 on the \"%s\" WiFi (its password as before)", ap);
+    printf("MESH note: after #PRESTART the board joins the WCB mesh and stays OFF your home network; the page is then only at http://uppity.local (or http://192.168.4.1) on the \"%s\" WiFi (its password as before)", ap);
     if (const char* m = meshMissing(s_)) printf("MESH note: it will not start until it has %s", m);
 }
 
@@ -557,12 +564,12 @@ void Console::printV3() {
 }
 
 void Console::printHelp() {
-    line("CMDS=:PP<0-100>[,spd] :PPR :PH[spd] :PA<deg>[,spd][,max] :PAR :PD<deg>[,spd][,max] :PDR :PR<+-spd> :PRR[max] :PL<0-7> :PLR :PW[R]<s> :PS<n> :PM :PMG/M/A :PM,lift,rot,min,max :PX  (chain with ':')");
+    line("CMDS=:PP<0-100>[,spd] :PPR :PH[spd] :PA<deg>[,spd][,max] :PAR :PD<deg>[,spd][,max] :PDR :PR<+-spd> :PRR[max] :PL<0-7> :PLR :PW[R]<s> :PS<n> :PM :PMG/M/A[,minutes] :PM0 :PM,lift,rot,min,max :PX  (chain with ':')");
     line("CFG=#PRESUME #PSTATE #PSTATUS #PCONFIG #PCAL #PSC #PROTARYTEST[n] #PCLEARFAULT #PUNLOCK #PLOCK #PS<n>:<seq> #PL #PD<n> #PSEQNAME<n>=<name> #PZERO #PR #PNCL/#PNOL/#PNCR/#PNOR #PV3 #PV3IMPORT #PRESTART #PFACTORY #PHELP");
     line("WIFI=#PSSID=<home network> #PPASS=<its password> #PAPPASS=<access point password> #PWIFI0/1 #PAPCHANNEL<1-13> #PWIFIRESET (all after #PRESTART)");
     line("RESCUE=#POVERRIDE (60 s) #POVERRIDE0 #PJOGL+/- #PJOGR+/-[pct] (2 s) #PNUDGE<+-ticks> #PSETHOME");
     line("MESH=#PMESHMAC=3C:4E #PMESHPASS=<the WCBs' password> #PMESHQTY<n> #PMESHID<1-19> #PMESHCHAN<1-11> #PMESHCRC0/1 #PMESHHB<5-300 s> #PMESH0/1 #PMESHMOVE<1-11>=move the whole mesh now (after #PRESTART; mesh on = no home network; read the values from a WCB's ?BACKUP)");
-    line("SETUP=#PCOMMISSION (status) #PCOMMISSIONSTART #PCOMMISSIONRUN #PCOMMISSIONNEXT #PCOMMISSIONSTOP #PCOMMISSIONRESET #PCOMMISSIONBYPASS #PSAFESPINHERE (step 6)");
+    line("SETUP=#PCOMMISSION (status) #PCOMMISSIONSTART #PCOMMISSIONRUN #PCOMMISSIONNEXT #PCOMMISSIONSTOP #PCOMMISSIONRESET #PCOMMISSIONBYPASS #PSAFESPINHERE (step 6) #PMEASURESPIN (step 6 on its own; #PMEASURESPIN0 gives up)");
     String keys = "KEYS=";
     for (int i = 0; i < kSettingKeyCount; ++i) { keys += "#P"; keys += kSettingKeys[i].name; keys += ' '; }
     keys += " (#PKEY<n> or #PKEY=<n> sets and saves, #PKEY reads)";

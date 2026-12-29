@@ -1,6 +1,6 @@
 # Uppity Spinner ALT 4.0 — serial commands
 
-For firmware 4.0.0-beta.4 (the v4 rewrite). Everything here is taken from the firmware source:
+For firmware 4.0.0-beta.5 (the v4 rewrite). Everything here is taken from the firmware source:
 `UppityFirmware/src/core/Parser.h` (the grammar), `Settings.h` (the setting keys),
 `src/arduino/Console.cpp` (what each `#P` command does and prints) and `MeshProtocol.h` (the mesh).
 On the board, `#PHELP` prints the short list.
@@ -132,7 +132,7 @@ Speeds and powers are percent. `R` in place of a number picks a random value whe
 | `:PS<n>` | 0-100 | Play stored sequence n (section 5.4) |
 | `:PM` | | Random mode at the `#PAGGRESSION` level |
 | `:PM0` | | Random mode off (before 4.0.0-beta.4 it started random mode) |
-| `:PMG` / `:PMM` / `:PMA` | | Random mode gentle / medium / aggressive (the setting is not changed) |
+| `:PMG[,<minutes>]` / `:PMM[,<minutes>]` / `:PMA[,<minutes>]` | minutes 1-1440; left out or 0 = no limit | Random mode gentle / medium / aggressive (the setting is not changed). With a time limit (from 4.0.0-beta.5), when the time is up the action under way finishes and the periscope is stowed as by `:PH`. Starting it again starts the time again; any other move ends the show and its limit |
 | `:PM,<lift>,<rot>,<min>,<max>` | lift power (lifter floor to 100), rotary power (`#PROTARYMIN` to 100), pause min and max in seconds (1-600); any may be left empty (`:PM,80,,2,6`) | v3's parameterised random mode |
 | `:PX` | | E-STOP (section 2) |
 
@@ -218,7 +218,9 @@ have measured it clears.
 | `#PCOMMISSIONSTOP` | pause; the step is kept |
 | `#PCOMMISSIONRESET` | back to the first step |
 | `#PCOMMISSIONBYPASS` | unlock without commissioning (expert; `#PLOCK` undoes it) |
-| `#PSAFESPINHERE` | commissioning step 6 only, with the head turned at least 45 degrees and the mast below the top: store this height plus a margin as the safe-spin height |
+| `#PMEASURESPIN` | commissioning step 6 on its own, for a commissioned board (the page: Setup → Tuning): the old safe-spin height stops counting, the mast goes to the top and the head turns 90 degrees; then lower under `#POVERRIDE` with `#PNUDGE` and store with `#PSAFESPINHERE`. USB console or the page only |
+| `#PMEASURESPIN0` | give up measuring and put the old height back |
+| `#PSAFESPINHERE` | commissioning step 6 or after `#PMEASURESPIN`, with the head turned at least 45 degrees and the mast below the top: store this height plus a margin as the safe-spin height |
 
 The steps are 1 profile, 2 wiring check, 3 lift test, 4 rotary, 5 calibration, 6 safe-spin height,
 7 acceptance, then complete (`COMMISSIONED=2`). The page's Setup walks through them.
@@ -338,7 +340,7 @@ then `:PS<n>`). The value found at power-up only sets the starting point and pla
 Off by default. To join, set `#PMESHMAC`, `#PMESHPASS` (on the page), `#PMESHQTY`, `#PMESHID`,
 `#PMESHCHAN` and `#PMESHCRC` from a WCB's `?BACKUP` listing, then `#PMESH1` and `#PRESTART`. With
 the mesh on, the board's access point moves to the mesh channel and the home network is not
-joined: the page is then at `http://192.168.4.1` on the board's own WiFi. Until every value is set
+joined: the page is then at `http://uppity.local` (or `http://192.168.4.1`) on the board's own WiFi. Until every value is set
 the mesh does not start and `#PSTATUS` says what is missing.
 
 ### 8.1 What the board answers

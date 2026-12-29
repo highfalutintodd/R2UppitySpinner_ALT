@@ -11,6 +11,9 @@
 #   upgrade-from-v3/1..4-*.bin            a board on v3: four files at their addresses. Keeps v3's saved
 #                                         settings, which v4 copies once on its first boot.
 #   SHA256SUMS.txt                        checksums of everything above.
+#   firmware-branch/                      not for the release page: the two files for the repository's `firmware`
+#                                         branch, where the page's "Check for an update" looks (GitHub's release
+#                                         downloads refuse web pages). Push them only after the release is published.
 #
 # Needs arduino-cli with the ESP32 core 3.3.4 (see UppityFirmware/sketch.yaml) and python3.
 set -euo pipefail
@@ -102,5 +105,9 @@ Check a download against SHA256SUMS.txt:  shasum -a 256 -c SHA256SUMS.txt
 EOF
 
 ( cd "$OUT" && shasum -a 256 "$NAME-full.bin" "$NAME-update.bin" upgrade-from-v3/*.bin > SHA256SUMS.txt )
+mkdir "$OUT/firmware-branch"
+cp "$OUT/$NAME-update.bin" "$OUT/firmware-branch/"
+printf '{"version":"%s","file":"%s","size":%s,"sha256":"%s"}\n' "$VERSION" "$NAME-update.bin" "$(wc -c < "$OUT/$NAME-update.bin" | tr -d ' ')" \
+    "$(shasum -a 256 "$OUT/$NAME-update.bin" | cut -d' ' -f1)" > "$OUT/firmware-branch/latest.json"
 echo "Release files for $VERSION are in: $OUT"
 ls -l "$OUT" "$OUT/upgrade-from-v3"

@@ -27,6 +27,12 @@ body { background:var(--bg); color:var(--text); font:400 1rem/1.45 var(--sans); 
 main p a, main .note a { color:var(--accent); }
 html[data-theme="dark"] main p a, html[data-theme="dark"] main .note a { color:var(--accent-hi); }
 header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:.6rem; padding:.5rem .8rem; background:var(--raise); border-bottom:1px solid var(--keyline-hd); flex-wrap:wrap; }
+/* Bean & Bear Droid Works (webui/logo/), used as masks so they take the theme's text colour */
+.bear, .logo { display:inline-block; background:var(--text); -webkit-mask:var(--m) center/contain no-repeat; mask:var(--m) center/contain no-repeat; }
+.bear { --m:url(data:image/webp;base64,UklGRsQDAABXRUJQVlA4WAoAAAAQAAAAXwAAawAAQUxQSGQDAAARX0AgQJlyohARES6XUkFh2zZDdjygt8dJFhVjFdtO1vZurLVtOzYO1rFxfMb1/rzu+r6qiuj/BMD96NZx8D51yyrovyI50dfUFrlLNdWS7Ml5qpHkJM1Fpqf4Wcr0MU0j4xc/HRksyAyzEy+1rBGyRxyrV4xJRGb641vfb2fdJdvgINnz/4/bnnxixYontn7/r6X0fm/+FY/EsEBmYhgpQyuCoqIarieRLbXhWJJdYoTPi4yN4XQi6aTQaqyAFUnL1VMwLdlE0y34RfAm3ZOBi6LTABouFl01QQ7YndoxZtpfJF8BsFtwv8NY1yfImgsA+8hPABhBT5K1m+4FAC6Q65F5hacBoO1iOasquAtAjb8kWabFAoCWYEFWW7AAMJZFON/k/QCs4FjGIxR+AnTyeQjrnICvKM2nOiRc845lATDvHPpxFYAN5H8UV1JVEclXgKlNkvw4ARpULki1NGWgzsz1wJeaXwAYKk8DG+gswLQVTIANmvnAsGsKMKwpAB2aItB0fQK8qakAQ4rTAOzcZS3y2JiuY4CxiruAmuJ+AD8Du8kycBhATXE/0FRUABSBqWQCPAKgQ/EJYBV5ZNtjyH5EcRqG8tNwnXbAyoililccG8iCo6HIbVAscFTJBY6qovClYqTjm8OH5zgGFaXdirJDvFtRvqAo+nhTMWJQUfCxQTFyKNwjilHDiny4uzQFHxs01dgWaIo+3gxT9rFbU1OM8HFBU1Xc5WM4zCs+GpphRY8HY8OwpPuSyruGNPfrapqRFzTMax6hdkSH6pNEZpqqypcqfpyTTL1GdWmDjqefGpO17FtLfWGpB5K3/jt8+D9LrznjJ2AP0I7rGNCI6xWgGtcC4EJcI4Av4yoBS+PKAbAxnQaARkyvpIZjuiu1O6ZyamlMuRTa8RxDZi2e+7M64qlkPRJPPgvtWI7BWY1lgevLWEouY+PoSVyox/E8hB1xVCRTo+hJJKjH8DzEu2Moy4wNdzqRoRpuAZQbwhU0aIb6BOrOUBWdsWFOJzpcCjMFHqfaED05H7gcYj68LrX+enJ+cMnffHiean2dTnyh09ckeDctP78g4Jt+iiFw2cd6BDUt3S9JGGywmp4CQn+lmYjw3bK5iHGfZC3i/Npm9cxGrMv+SX2UR8TTHl85Bp4BVlA4IDoAAADwBACdASpgAGwAP/3+/3+/uzayIMgD8D+JaQAABje6m+jahzjKAe6m+jahzjKAeeAA/ua1AAAAAAAA); width:1.35rem; height:1.5rem; vertical-align:-.35rem; margin-right:.45rem; }
+.logo { --m:url(data:image/webp;base64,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); width:9rem; height:6.4rem; opacity:.8; }
+footer { max-width:55rem; margin:0 auto; padding:1rem .8rem 1.4rem; text-align:center; }
+.putaway { width:100%; min-height:3.2rem; font-size:1.05rem; }
 .wordmark { font-weight:700; letter-spacing:.01em; }
 .wordmark small { color:var(--dim); font-weight:400; font-size:.7rem; margin-left:.3rem; }
 .pill { display:inline-block; padding:.15rem .6rem; border-radius:999px; font-size:.75rem; font-weight:700; letter-spacing:.04em; border:2px solid transparent; white-space:nowrap; }
@@ -64,6 +70,7 @@ button:disabled { opacity:.45; cursor:default; }
 .seg button { border:0; border-radius:0; border-right:1px solid var(--keyline); min-width:3.6rem; }
 .seg button:last-child { border-right:0; }
 .seg button.on { background:var(--accent); color:var(--on-accent); }
+#showTime button { min-width:2.6rem; padding:.45rem .6rem; white-space:nowrap; }
 .pills button { border-radius:999px; }
 .pills button.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
 .subnav { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.2rem; scrollbar-width:none; }
@@ -139,7 +146,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
 </head>
 <body>
 <header>
-  <div class="wordmark">Uppity Spinner<small id="fw"></small></div>
+  <div class="wordmark"><span class="bear" aria-hidden="true"></span>Uppity Spinner<small id="fw"></small></div>
   <span id="pill" class="pill NOLINK">NO LINK</span>
   <div class="readouts"><b id="height">–</b><span>height</span><b id="rot">–</b><span>rotation</span></div>
   <button class="ghost" id="themeBtn" title="Theme" aria-label="Switch between the paper and dark themes">◐</button>
@@ -157,13 +164,17 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
 <!-- ============================================================ OPERATE -->
 <section class="page" id="p-operate">
   <div class="card">
+    <button class="primary putaway" data-cmd=":PH">Stow Periscope</button>
+    <p class="note">Stops the show, brings the head home, turns the lights off and lowers the mast.</p>
+  </div>
+  <div class="card">
     <h2>Lifter</h2>
     <div class="row">
-      <button class="primary" data-cmd=":PP100">Up</button>
-      <button class="primary" data-cmd=":PH">Down</button>
+      <button class="primary" data-cmd=":PP100">Up (100%)</button>
+      <button class="primary" data-cmd=":PH">Down (0%)</button>
       <button data-lift="25">25%</button><button data-lift="50">50%</button><button data-lift="75">75%</button>
     </div>
-    <div class="row"><span class="note">Speed</span><span class="seg" id="liftSpeed"><button data-v="50">Gentle</button><button data-v="75" class="on">Normal</button><button data-v="100">Fast</button></span></div>
+    <div class="row"><span class="note">Speed</span><span class="seg" id="liftSpeed"><button data-v="50">Slow</button><button data-v="75" class="on">Normal</button><button data-v="100">Fast</button></span></div>
   </div>
   <div class="card">
     <h2>Rotary</h2>
@@ -173,15 +184,17 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       <button data-spin="-1">Spin ◀</button><button data-spin="1">Spin ▶</button>
       <button data-stop>Soft stop</button>
     </div>
-    <div class="row"><span class="note">Speed</span><span class="seg" id="rotSpeed"><button data-v="40">Gentle</button><button data-v="70" class="on">Normal</button><button data-v="100">Fast</button></span></div>
+    <div class="row"><span class="note">Speed</span><span class="seg" id="rotSpeed"><button data-v="40">Slow</button><button data-v="70" class="on">Normal</button><button data-v="100">Fast</button></span></div>
   </div>
   <div class="card">
     <h2>Show</h2>
     <div class="row">
-      <button data-cmd=":PMG">Random gentle</button><button data-cmd=":PMM">Random medium</button><button data-cmd=":PMA">Random aggressive</button>
+      <button data-show="G">Random gentle</button><button data-show="M">Random medium</button><button data-show="A">Random aggressive</button>
       <button data-stop>Stop show</button>
       <span id="randomState" class="pill IDLE hidden">RANDOM ON</span>
     </div>
+    <div class="row"><span class="note">Minutes</span><span class="seg" id="showTime"><button data-v="0" class="on">No limit</button><button data-v="2">2</button><button data-v="5">5</button><button data-v="10">10</button><button data-v="30">30</button></span></div>
+    <p class="note">With a limit, the show finishes its last move when the time is up, then stows the periscope.</p>
     <div class="row pills" id="lights">
       <button data-light="0">Cycle</button><button data-light="1">Off</button><button data-light="2">Obi-Wan</button><button data-light="3">Yoda</button>
       <button data-light="4">Sith</button><button data-light="5">Search</button><button data-light="6">Dagobah</button><button data-light="7">Sparkle</button>
@@ -197,7 +210,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     <a href="#setup/tuning" data-sec="tuning">Tuning</a>
     <a href="#setup/serial" data-sec="serial">Serial</a>
     <a href="#setup/wifi" data-sec="wifi">WiFi</a>
-    <a href="#setup/mesh" data-sec="mesh">Mesh</a>
+    <a href="#setup/mesh" data-sec="mesh">WCB Mesh</a>
     <a href="#setup/firmware" data-sec="firmware">Firmware</a>
     <a href="#setup/theme" data-sec="theme">Theme</a>
   </div>
@@ -220,6 +233,12 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     </details>
   </div>
 
+  <div class="card setsec" data-sec="commission">
+    <h2>Your settings now</h2>
+    <div class="grid" id="sumNow"></div>
+    <p class="note">What the board is using at this moment, and where each number came from. Change them under Motor and Tuning; commissioning again measures them again.</p>
+  </div>
+
   <div class="card setsec" data-sec="motor">
     <h2>Motor &amp; calibration</h2>
     <div id="f-motor"></div>
@@ -230,6 +249,18 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     <div id="calProg" class="result busy hidden"><span id="calProgText"></span><div class="bar"><i id="calBar"></i></div></div>
     <div id="calResult" class="result hidden"></div>
     <p class="note">The rotary's ticks per turn come from the rotary test on the Diagnostics page.</p>
+  </div>
+
+  <div class="card setsec" data-sec="tuning">
+    <h2>Safe-spin height</h2>
+    <div class="grid" id="tnNow"></div>
+    <p class="note">The head may only turn above this height. <b>Measure it again after putting the periscope in the dome</b>, or after changing anything around it: a height measured on the bench says nothing about the dome.</p>
+    <details id="tnBox">
+      <summary>Measure it again, step by step</summary>
+      <div id="tnBody"></div>
+      <div id="tnResult" class="result hidden"></div>
+      <div class="row" style="margin-top:.6rem"><button id="tnGiveUp" class="hidden">Put the old height back…</button></div>
+    </details>
   </div>
 
   <div class="card setsec" data-sec="tuning">
@@ -246,14 +277,14 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     <h2>WiFi</h2>
     <div class="grid" id="wifiNow"></div>
     <div id="f-wifi"></div>
-    <p class="note">WiFi changes take effect after a restart. The access point (the board's own network) is always there; if the home network does not work you can still reach the page on the access point at 192.168.4.1.</p>
+    <p class="note">WiFi changes take effect after a restart. The access point (the board's own network) is always there; if the home network does not work you can still reach the page on the access point, at <b>http://uppity.local</b> (or http://192.168.4.1).</p>
     <div class="row"><button class="danger" id="wifiRestart">Restart to apply</button></div>
   </div>
 
   <div class="card setsec" data-sec="mesh">
-    <h2>Mesh (WCB)</h2>
+    <h2>WCB Mesh</h2>
     <div class="grid" id="meshNow"></div>
-    <p class="note"><b>Off unless you turn it on.</b> With the mesh on, the periscope joins your WCBs' ESP-NOW network as its own board: it takes <code>:P</code> moves and E-STOPs from it and sends <code>&amp;PERI</code> heartbeats and positions. The mesh then owns the WiFi radio, so <b>the board leaves your home network</b>: after the restart this page is only at <b>http://192.168.4.1</b> on the board's own network (<span id="meshAp">R2Uppity-…</span>, same password). Turn the mesh off here or with <code>#PMESH0</code> to go back.</p>
+    <p class="note"><b>Off unless you turn it on.</b> With the mesh on, the periscope joins your WCBs' ESP-NOW network as its own board: it takes <code>:P</code> moves and E-STOPs from it and sends <code>&amp;PERI</code> heartbeats and positions. The mesh then owns the WiFi radio, so <b>the board leaves your home network</b>: after the restart this page is only at <b>http://uppity.local</b> (or http://192.168.4.1) on the board's own network (<span id="meshAp">R2Uppity-…</span>, same password). Turn the mesh off here or with <code>#PMESH0</code> to go back.</p>
     <p class="note">Copy the values from a WCB's <code>?BACKUP</code> listing (its serial console or the WCB config tool): the <code>?MAC,2</code> and <code>?MAC,3</code> lines for the octets, <code>?EPASS</code> for the password, <code>?WCBQ</code> for the quantity, <code>?WCBCH</code> for the channel. <b>Do not type those commands on a WCB to look a value up: they change it.</b> Type the mesh password here only: it is never shown again or printed in the log.</p>
     <div id="f-mesh"></div>
     <div class="row"><button class="danger" id="meshRestart">Restart to apply</button></div>
@@ -262,8 +293,12 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
   <div class="card setsec" data-sec="firmware">
     <h2>Firmware</h2>
     <div class="grid" id="fwNow"></div>
-    <h3>Update</h3>
-    <p class="note">Pick the app image, <code>UppityFirmware.ino.bin</code>. The board refuses an update while a motor is enabled or a job is running; nothing can move during the upload. Releases: <a href="https://github.com/highfalutintodd/R2UppitySpinner_ALT/releases" target="_blank" rel="noopener">github.com/highfalutintodd/R2UppitySpinner_ALT/releases</a></p>
+    <h3>Update from the internet</h3>
+    <p class="note">Your phone or computer gets the newest release from GitHub, then hands it to the board. Your settings are kept.</p>
+    <div class="row"><button class="primary" id="netCheck">Check for an update</button><button class="primary hidden" id="netInstall">Install</button></div>
+    <div id="netSt" class="result hidden" aria-live="polite"></div>
+    <h3>Update from a file</h3>
+    <p class="note">Pick the file ending in <code>-update.bin</code> from a release. The board refuses an update while a motor is enabled or a job is running; nothing can move during the upload. Releases: <a href="https://github.com/highfalutintodd/R2UppitySpinner_ALT/releases" target="_blank" rel="noopener">github.com/highfalutintodd/R2UppitySpinner_ALT/releases</a></p>
     <div class="row"><input type="file" id="fwFile" accept=".bin,application/octet-stream"><button class="primary" id="fwUpload" disabled>Upload</button></div>
     <div id="fwProg" class="result busy hidden"><span id="fwProgText"></span><div class="bar"><i id="fwBar"></i></div></div>
     <h3>Restart and reset</h3>
@@ -358,6 +393,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
   </div>
 </section>
 </main>
+<footer><span class="logo" role="img" aria-label="Bean &amp; Bear Droid Works"></span></footer>
 <button class="estop" id="estopBtn">E-STOP</button>
 <script>
 (function () {
@@ -489,6 +525,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
   qa('[data-lift]').forEach((b) => b.onclick = () => { const s = speed('liftSpeed'); send(':PP' + b.dataset.lift + (s === '100' ? '' : ',' + s)); });
   qa('[data-rot]').forEach((b) => b.onclick = () => { const s = speed('rotSpeed'); send(':PA' + b.dataset.rot + (s === '100' ? '' : ',' + s)); });
   qa('[data-spin]').forEach((b) => b.onclick = () => send(':PR' + (b.dataset.spin < 0 ? '-' : '') + speed('rotSpeed')));
+  qa('[data-show]').forEach((b) => b.onclick = () => { const t = speed('showTime'); send(':PM' + b.dataset.show + (t === '0' ? '' : ',' + t)); });
   qa('[data-light]').forEach((b) => b.onclick = () => send(':PL' + b.dataset.light));
   qa('[data-stop]').forEach((b) => b.onclick = () => post('/api/stop'));
 
@@ -566,6 +603,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     else if (page === 'diag') renderDiag(s);
     else if (page === 'rescue') renderRescue(s);
   }
+  let cfgKey = '';
   let seededTheme = false, polling = false;
   async function poll() {
     if (polling || uploading) return;
@@ -576,6 +614,9 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       const s = await r.json();
       if (!s || !s.state || !s.lifter) throw 0;                               // a "busy" answer is a missed poll, not a status
       misses = 0; S = s; stateAt = Date.now(); renderAll();
+      const k = [s.safeSpin, s.travelSet, s.rotary.tpr, s.commissioned].join();     // measured by the board itself: read the settings again
+      if (cfgKey && k !== cfgKey && page === 'setup') loadConfig();
+      cfgKey = k;
       if (!seededTheme) { seededTheme = true; if (!theme && s.theme === 1) applyTheme('dark'); }
     } catch (e) { if (++misses >= 3) { const pill = $('pill'); pill.textContent = 'NO LINK'; pill.className = 'pill NOLINK'; } }
     polling = false;
@@ -584,6 +625,8 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
 
   function renderOperate(s) {
     $('randomState').classList.toggle('hidden', !s.random.on);
+    const left = s.random.left;
+    setText('randomState', 'RANDOM ON' + (left > 0 ? ' · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left' : left === 0 ? ' · last move' : ''));
     qa('[data-light]').forEach((b) => b.classList.toggle('on', +b.dataset.light === s.light));
   }
 
@@ -609,7 +652,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     ],
     tuning: [
       { k: 'SAFESPIN', label: 'Safe-spin height', type: 'num', min: 0, max: 5000, unit: 'ticks', lowerConfirm: true,
-        help: 'The head may only turn above this height (ticks above the bottom switch). 0 = only the top counts. Only enter a height measured on this periscope: Commissioning step 6 measures it.' },
+        help: 'The head may only turn above this height (ticks above the bottom switch). 0 = only the top counts. Only enter a height measured on this periscope, where it is mounted now: use the steps above.' },
       { k: 'MINUP', label: 'Lowest lifter power going up', type: 'num', min: 0, max: 100, unit: '%', help: '0 = the calibrated figure, else the profile\'s.' },
       { k: 'MINDOWN', label: 'Lowest lifter power going down', type: 'num', min: 0, max: 100, unit: '%', help: '0 = the calibrated figure, else the profile\'s.' },
       { k: 'APPROACH', label: 'Approach power near a switch', type: 'num', min: 0, max: 100, unit: '%', help: '0 = the profile\'s.' },
@@ -649,7 +692,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       { k: 'MESHCHAN', label: 'Mesh channel', type: 'num', min: 1, max: 11, help: 'The WCBs\' channel (the ?WCBCH line of a WCB\'s ?BACKUP), usually 1. The board\'s own network moves to it. If the WCBs (7.1 or newer) move the mesh, this changes by itself.' },
       { k: 'MESHCRC', label: 'Checksum', type: 'sel', opts: onOff, help: 'As set on the WCBs: on unless you changed it.' },
       { k: 'MESHHB', label: 'Heartbeat every', type: 'num', min: 5, max: 300, unit: 's', help: '&PERI,HB on the mesh. Takes effect after a restart.' },
-      { k: 'MESH', label: 'Join the mesh', type: 'sel', opts: onOff, confirm: 'On = after the restart the board leaves your home network; the page is then at http://192.168.4.1 on its own WiFi' },
+      { k: 'MESH', label: 'Join the WCB Mesh', type: 'sel', opts: onOff, confirm: 'On = after the restart the board leaves your home network; the page is then at http://uppity.local (or http://192.168.4.1) on its own WiFi' },
     ],
   };
   function fieldValue(f) { if (!Cfg) return ''; const v = Cfg[f.k]; if (f.type === 'secret') return ''; if (f.scale) return v / f.scale; return v; }
@@ -657,9 +700,9 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     for (const sec of Object.keys(FIELDS)) {
       const box = $('f-' + sec); if (!box) continue;
       if (!box.dataset.built) { box.dataset.built = '1'; box.innerHTML = ''; for (const f of FIELDS[sec]) box.appendChild(buildField(f)); }
-      for (const f of FIELDS[sec]) { const inp = $('in-' + f.k); if (!inp || document.activeElement === inp || inp.dataset.dirty) continue; inp.value = fieldValue(f); if (f.type === 'secret') inp.placeholder = Cfg && Cfg[f.k] ? '(set — type to change)' : '(not set)'; }
+      for (const f of FIELDS[sec]) { renderNow(f); const inp = $('in-' + f.k); if (!inp || document.activeElement === inp || inp.dataset.dirty) continue; inp.value = fieldValue(f); if (f.type === 'secret') inp.placeholder = Cfg && Cfg[f.k] ? '(set — type to change)' : '(not set)'; }
     }
-    renderCalNow(); renderFwNow();
+    renderCalNow(); renderFwNow(); renderSummary();
   }
   function buildField(f) {
     const d = document.createElement('div'); d.className = 'field';
@@ -668,10 +711,10 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     else if (f.type === 'num') input = '<input id="in-' + f.k + '" type="number" inputmode="decimal" min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '">';
     else input = '<input id="in-' + f.k + '" type="' + (f.type === 'secret' ? 'password' : 'text') + '" maxlength="' + f.max + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
     d.innerHTML = '<label class="fl" for="in-' + f.k + '">' + esc(f.label) + '</label><div class="row">' + input + (f.unit ? '<span class="unit">' + esc(f.unit) + '</span>' : '') +
-      '<button id="sv-' + f.k + '">Save</button></div>' + (f.help ? '<div class="note">' + esc(f.help) + '</div>' : '') +
+      '<button id="sv-' + f.k + '">Save</button></div><div class="note ok-t" id="nw-' + f.k + '"></div>' + (f.help ? '<div class="note">' + esc(f.help) + '</div>' : '') +
       (f.more ? '<details class="note"><summary>What is this, and do I need it?</summary>' + f.more.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</details>' : '') + '<div class="fst" id="st-' + f.k + '" aria-live="polite"></div>';
     const inp = d.querySelector('#in-' + f.k), btn = d.querySelector('#sv-' + f.k);
-    inp.addEventListener('input', () => { inp.dataset.dirty = '1'; });
+    inp.addEventListener('input', () => { inp.dataset.dirty = '1'; renderNow(f); });
     btn.addEventListener('click', () => saveField(f, inp, btn));
     return d;
   }
@@ -703,6 +746,37 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     loadConfig();
   }
 
+  // ---------------------------------------------------------------- what the board is using now
+  const optText = (k) => { for (const sec of Object.keys(FIELDS)) { const f = FIELDS[sec].find((x) => x.k === k); if (f && f.opts) { const o = f.opts.find(([v]) => v === Cfg[k]); return o ? o[1] : String(Cfg[k]); } } return ''; };
+  const heightText = (s) => s.safeSpin ? s.safeSpin + ' ticks' + (s.lifter.travel ? ' (' + Math.round(s.safeSpin * 100 / s.lifter.travel) + ' %)' : '') : 'not set: only the top counts';
+  const calOn = () => Cfg.cal && Cfg.cal.valid && Cfg.cal.applies;
+  const fromText = (typed) => typed ? 'typed in' : calOn() ? 'measured' : 'profile guess';
+  function renderSummary() {
+    if (!Cfg || !Cfg.pw || !S || !$('sumNow')) return;
+    const p = Cfg.pw, rot = !Cfg.ROTARYOFF;
+    const rows = [['Lifter motor', optText('MOTOR')], ['Runs backwards', Cfg.INVERT ? 'yes' : 'no'],
+      ['Travel', p.travel + ' ticks · ' + fromText(Cfg.TRAVEL)], ['Safe-spin height', rot ? heightText(S) : 'not needed'],
+      ['Lowest power up', p.floorUp + ' % · ' + fromText(Cfg.MINUP)], ['Lowest power down', p.floorDown + ' % · ' + fromText(Cfg.MINDOWN)],
+      ['Rotary', rot ? (Cfg.ROTARYTPR ? Cfg.ROTARYTPR / 10 + ' ticks per turn' : 'not measured yet') : 'none fitted']];
+    if (rot) rows.push(['Lowest rotary power', Cfg.ROTARYMIN + ' %'], ['Home offset', Cfg.HOMEOFFSET + ' ticks'], ['Gentle finish', Cfg.SOFTHOME ? 'on' : 'off']);
+    rows.push(['Random mode', optText('AGGRESSION')], ['Lights in random mode', optText('RANDOMLIGHT')], ['Command serial', Cfg.BAUD + (Cfg.ID ? ' · ID ' + Cfg.ID : '')], ['WCB Mesh', meshText(S.mesh)]);
+    setHtml('sumNow', gridHtml(rows));
+  }
+  // For a field whose 0 means "use the measured one": say which number that is.
+  function nowText(f) {
+    if (!Cfg || !Cfg.pw) return '';
+    if (f.k === 'TRAVEL' && !Cfg.TRAVEL) return 'In use now: ' + Cfg.pw.travel + ' ticks (' + fromText(0) + ')';
+    if (f.k === 'MINUP' && !Cfg.MINUP) return 'In use now: ' + Cfg.pw.floorUp + ' % (' + fromText(0) + ')';
+    if (f.k === 'MINDOWN' && !Cfg.MINDOWN) return 'In use now: ' + Cfg.pw.floorDown + ' % (' + fromText(0) + ')';
+    if (f.k === 'APPROACH' && !Cfg.APPROACH && Cfg.pw.approach) return 'In use now: ' + Cfg.pw.approach + ' % (the profile\'s)';
+    return '';
+  }
+  function renderNow(f) {
+    const inp = $('in-' + f.k); if (!inp || !Cfg) return;
+    const t = nowText(f), changed = f.type === 'num' && inp.dataset.dirty && inp.value !== String(fieldValue(f));
+    setText('nw-' + f.k, t || (changed ? 'Saved now: ' + fieldValue(f) + (f.unit ? ' ' + f.unit : '') : ''));
+  }
+
   // ---------------------------------------------------------------- setup: motor & calibration, wifi, firmware
   function renderCalNow() {
     if (!Cfg) return; const c = Cfg.cal || {};
@@ -732,7 +806,8 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     if (done) { const r = $('calResult'); r.textContent = done.replace(/^t=[\d.]+ /, ''); r.className = 'result ' + (/stored/.test(done) ? 'pass' : 'fail'); loadConfig(); }
   };
   function renderSetup(s) {
-    if (setupSec === 'commission') renderCommission(s);
+    if (setupSec === 'commission') { renderCommission(s); renderSummary(); }
+    if (setupSec === 'tuning') renderTuning(s);
     if (setupSec === 'motor') {
       const p = calProgress(s);
       $('calProg').classList.toggle('hidden', !p); $('calRun').disabled = !!p;
@@ -752,7 +827,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
   function renderMeshNow(s) {
     const m = s.mesh || {};
     if (s.wifi) setText('meshAp', s.wifi.ap);
-    const rows = [['Mesh', meshText(m)]];
+    const rows = [['WCB Mesh', meshText(m)]];
     if (m.missing && m.enabled) rows.push(['Still needed', m.missing]);
     if (m.on) rows.push(['WCBs online', (m.wcbs || []).map((v, i) => 'WCB' + (i + 1) + (v ? ' ✓' : ' –')).join(' · ')], ['Heard', m.rx + ' messages · ' + m.ours + ' for us · last ' + (m.lastRxS < 0 ? 'never' : m.lastRxS + ' s ago from ' + m.lastFrom)],
       ['Heartbeats sent', m.hb + (m.lastHbS >= 0 ? ' · last ' + m.lastHbS + ' s ago' : '')], ['Neighbours', m.neighbours], ['Send failures', m.txFail]);
@@ -766,22 +841,63 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
   $('factoryCancel').onclick = () => $('factoryBox').classList.add('hidden');
   $('factoryGo').onclick = async () => { $('factoryBox').classList.add('hidden'); const l = await ask('#PFACTORY', /^FACTORY=/, 4000); if (l) toast(l, /refused/.test(l)); };
   $('fwFile').onchange = () => { $('fwUpload').disabled = !$('fwFile').files.length; };
-  $('fwUpload').onclick = async () => {
-    const file = $('fwFile').files[0]; if (!file) return;
+  $('fwUpload').onclick = () => { const f = $('fwFile').files[0]; if (f) uploadFirmware(f, f.name); };
+  async function uploadFirmware(file, name) {
     const head = new Uint8Array(await file.slice(0, 1).arrayBuffer());
-    if (head[0] !== 0xE9 || file.size < 100000) { toast('That is not an ESP32 app image (UppityFirmware.ino.bin)', true); return; }
+    if (head[0] !== 0xE9 || file.size < 100000) { toast('That is not an update file for this board (it ends in -update.bin)', true); return; }
+    if (file.size > 0x1E0000) { toast('That file is too big: pick the one ending in -update.bin, not -full.bin', true); return; }
     if (S && (S.enabled || S.job !== 'NONE')) { toast(ERR_TEXT.armed, true); return; }
     const oldBuild = S ? S.build : '', oldUp = S ? S.up : 0, t0 = Date.now();
-    uploading = true; banners(S || {}); $('fwProg').classList.remove('hidden'); $('fwUpload').disabled = true;
-    const xhr = new XMLHttpRequest(); const fd = new FormData(); fd.append('update', file, file.name);
+    uploading = true; banners(S || {}); $('fwProg').classList.remove('hidden'); $('fwUpload').disabled = true; $('netInstall').disabled = true;
+    const xhr = new XMLHttpRequest(); const fd = new FormData(); fd.append('update', file, name);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded * 100 / e.total); setText('fwProgText', 'Uploading ' + p + ' %'); $('fwBar').style.width = p + '%'; } };
     xhr.onload = () => {
       let j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {}
       if (xhr.status === 200 && j.ok) { setText('fwProgText', 'Written. The board is restarting…'); waitForBoard(oldBuild, oldUp + Math.round((Date.now() - t0) / 1000)); }
-      else { uploading = false; setText('fwProgText', (ERR_TEXT[j.err] || j.msg || 'Upload failed') + '.'); $('fwUpload').disabled = false; }
+      else { uploading = false; setText('fwProgText', (ERR_TEXT[j.err] || j.msg || 'Upload failed') + '.'); $('fwUpload').disabled = false; $('netInstall').disabled = false; }
     };
-    xhr.onerror = () => { uploading = false; setText('fwProgText', 'The connection dropped during the upload; the old firmware is intact unless the board says otherwise.'); $('fwUpload').disabled = false; };
+    xhr.onerror = () => { uploading = false; setText('fwProgText', 'The connection dropped during the upload; the old firmware is intact unless the board says otherwise.'); $('fwUpload').disabled = false; $('netInstall').disabled = false; };
     xhr.open('POST', '/update'); xhr.send(fd);
+  }
+  // Update from GitHub. The browser downloads, not the board: no internet access or certificates on the
+  // board, and it works from the board's own WiFi too, because this page stays open while the phone
+  // changes networks. GitHub's release downloads refuse web pages, so tools/release.sh also puts the
+  // update on the repository's "firmware" branch, which allows them.
+  const FW_SRC = 'https://raw.githubusercontent.com/highfalutintodd/R2UppitySpinner_ALT/firmware/';
+  let netFw = null;
+  // 4.0.0-beta.5-test1 < 4.0.0-beta.5 < 4.0.0-beta.10 < 4.0.0
+  function verKey(v) { const m = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?(-test\d*)?$/.exec(v || ''); return m ? [+m[1], +m[2], +m[3], m[4] ? +m[4] : 1e6, m[5] ? 0 : 1] : null; }
+  function verCmp(a, b) { const x = verKey(a), y = verKey(b); if (!x || !y) return null; for (let i = 0; i < 5; ++i) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; }
+  function netStatus(text, cls) { const e = $('netSt'); e.textContent = text; e.className = 'result ' + (cls || ''); }
+  $('netCheck').onclick = async () => {
+    const btn = $('netCheck'); btn.disabled = true; netFw = null; $('netInstall').classList.add('hidden');
+    netStatus('Looking on GitHub…', 'busy');
+    try {
+      const r = await fetch(FW_SRC + 'latest.json', { cache: 'no-store', signal: withTimeout(12000) });
+      if (r.status === 404) { netStatus('There is no update to download yet.', ''); btn.disabled = false; return; }
+      if (!r.ok) throw 0;
+      const l = await r.json();
+      if (!verKey(l.version) || !/^[\w.-]+-update\.bin$/.test(l.file || '') || !(l.size > 100000)) throw 0;
+      const have = S ? S.fw : '', cmp = verCmp(l.version, have);
+      if (cmp === 0) { netStatus('You have the newest version (' + have + ').', 'pass'); btn.disabled = false; return; }
+      if (cmp === -1) { netStatus('Your version (' + have + ') is newer than the one on GitHub (' + l.version + ').', 'pass'); btn.disabled = false; return; }
+      netStatus('Downloading ' + l.version + '…', 'busy');
+      const d = await fetch(FW_SRC + l.file, { signal: withTimeout(120000) });
+      if (!d.ok) throw 0;
+      const blob = await d.blob();
+      if (blob.size !== l.size) throw 0;                                      // cut short; the board checks the contents itself before it switches over
+      netFw = { version: l.version, file: l.file, blob: blob };
+      $('netInstall').textContent = 'Install ' + l.version; $('netInstall').disabled = false; $('netInstall').classList.remove('hidden');
+      netStatus(l.version + ' is ready (you have ' + have + '). If you changed WiFi to get it, go back to the board\'s WiFi first, then tap Install.', 'pass');
+    } catch (e) {
+      netStatus('GitHub could not be reached: this device has no internet right now, which is normal on the board\'s own WiFi. Leave this page open, switch to your home WiFi or mobile data, tap Check again, then come back to ' + (S && S.wifi ? S.wifi.ap : 'the board\'s WiFi') + ' and tap Install.', 'fail');
+    }
+    btn.disabled = false;
+  };
+  $('netInstall').onclick = () => {
+    if (!netFw) return;
+    if (misses >= 3) { toast('The board is not answering: join its WiFi first, then tap Install', true); return; }
+    uploadFirmware(netFw.blob, netFw.file);
   };
   // Back when the build id changed, or when the uptime went backwards (the same image uploaded again keeps its id).
   async function waitForBoard(oldBuild, upAtUpload) {
@@ -798,6 +914,62 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
   const ACKS = ['The lifter frame is sound: no cracks, fasteners tight.', 'Both limit switches are wired and mounted.', 'The lifter encoder is wired.',
                 'Nothing is in the mast\'s or the head\'s way, inside or above the dome.', 'I understand the mast and the head will move under power, and I will keep the E-STOP in reach.'];
   let cmBuiltFor = -1;
+  // Measuring the safe-spin height: commissioning step 6, and the same steps on their own under Tuning.
+  function spinHtml(p, run) {
+    return '<div class="callout bad">This is the height above which the head may turn. It is measured here, never guessed: on 2026-09-19 a guessed half-travel height let the head hit the lifter frame. Keep a hand near the E-STOP for the whole step.</div>' +
+      '<p><b>a.</b> Raise to the top and turn the head to 90°. The old height is cleared first, so until you store a new one only the top counts as clear.</p>' +
+      '<div class="row">' + cmdBtn('Raise and turn the head', run, 'primary') + '</div>' +
+      '<p><b>b.</b> Allow lowering with the head turned (the safety override, 60 s; renew it as often as you need).</p>' +
+      '<div class="row">' + cmdBtn('Override on (60 s)', '#POVERRIDE', 'danger') + '<span class="big" id="' + p + 'Ovr"></span></div>' +
+      '<p><b>c.</b> Lower in small steps and watch the whole path the head would sweep, not only what is under it now: the lowest part of the head must stay clear of the dome edge and of every frame part it could pass over when it turns. Stop while it is still clearly clear.</p>' +
+      '<div class="row"><button class="primary" id="' + p + 'Lower1">Lower 1 %</button><button id="' + p + 'Lower3">Lower 3 %</button><button id="' + p + 'Raise1">Raise 1 %</button></div>' +
+      '<div class="grid" id="' + p + 'Here" style="margin-top:.5rem"></div>' +
+      '<p><b>d.</b> Store this height. A margin of 3 % of travel (at least 20 ticks) is added.</p>' +
+      '<div class="row"><button class="danger" id="' + p + 'UseHere">Use this height…</button></div>';
+  }
+  function spinEnd(p) {
+    return '<p><b>e.</b> Then raise and bring the head home, and end the override.</p>' +
+      '<div class="row">' + cmdBtn('Raise and home the head', ':PA0') + cmdBtn('End the override', '#POVERRIDE0') + '</div>' +
+      '<p class="note" id="' + p + 'Prev"></p>';
+  }
+  function wireSpin(p) {
+    $(p + 'Lower1').onclick = () => send('#PNUDGE-' + nudgeTicks(1));
+    $(p + 'Lower3').onclick = () => send('#PNUDGE-' + nudgeTicks(3));
+    $(p + 'Raise1').onclick = () => send('#PNUDGE+' + nudgeTicks(1));
+    confirmTap($(p + 'UseHere'), 'Tap again: store it', async () => {
+      const l = await ask('#PSAFESPINHERE', /^(SAFESPIN=|SAFESPINHERE=refused)/, 5000);
+      if (l && /refused/.test(l)) toast(l.replace(/^SAFESPINHERE=/, ''), true); else loadConfig();
+    });
+  }
+  function renderSpin(p, s, ready, passed) {
+    const c = s.commission;
+    setText(p + 'Ovr', s.override > 0 ? s.override + ' s' : 'off');
+    setHtml(p + 'Here', gridHtml([['Height now', s.lifter.ticks + ' ticks (' + s.lifter.pct + ' %)'], ['Head', s.rotary.deg + '°'], ['Top switch', s.limits.top ? 'closed' : 'open'], ['Safe-spin now', s.safeSpin ? s.safeSpin + ' ticks' : 'top only']]));
+    const turned = Math.min(s.rotary.deg, 360 - s.rotary.deg) >= 45;
+    $(p + 'UseHere').disabled = !ready || s.job !== 'NONE' || s.limits.top || !turned || passed;
+    const down = !ready || s.job !== 'NONE';
+    $(p + 'Lower1').disabled = down; $(p + 'Lower3').disabled = down; $(p + 'Raise1').disabled = down || s.limits.top;
+    setText(p + 'Prev', c.prevSafeSpin && !passed ? 'The height before this step was ' + c.prevSafeSpin + ' ticks.' + (p === 'cm' ? ' To keep it instead, set it on Setup → Tuning (then this step does not pass).' : '') : '');
+  }
+  let tnBuilt = false, tnRan = false;
+  function renderTuning(s) {
+    const c = s.commission || {};
+    setHtml('tnNow', gridHtml([['In use now', heightText(s)]]));
+    if (!tnBuilt) {
+      tnBuilt = true; const b = $('tnBody'); b.innerHTML = spinHtml('tn', '#PMEASURESPIN') + spinEnd('tn');
+      qa('[data-cm]', b).forEach((x) => x.onclick = () => send(x.dataset.cm));
+      const start = b.querySelector('[data-cm="#PMEASURESPIN"]'); start.id = 'tnStart';
+      start.onclick = async () => { tnRan = true; const l = await ask('#PMEASURESPIN', /^MEASURESPIN=/, 5000); if (l && /refused/.test(l)) { tnRan = false; toast(l.replace(/^MEASURESPIN=/, ''), true); } };
+      wireSpin('tn');
+    }
+    if (c.measuring) { tnRan = true; $('tnBox').open = true; }
+    renderSpin('tn', s, c.measuring && c.run !== 'busy', tnRan && !c.measuring && c.run === 'passed');
+    $('tnStart').disabled = c.active || c.run === 'busy' || s.job !== 'NONE';
+    const r = $('tnResult'), show = c.active ? 'Commissioning is under way: its step 6 measures this height.' : tnRan ? c.msg : '';
+    setText('tnResult', show || ''); r.className = 'result ' + (c.active || !show ? '' : c.run === 'passed' ? 'pass' : c.run === 'failed' ? 'fail' : c.run === 'busy' ? 'busy' : '') + (show ? '' : ' hidden');
+    $('tnGiveUp').classList.toggle('hidden', c.active || s.safeSpin !== 0 || !c.prevSafeSpin);
+  }
+  confirmTap($('tnGiveUp'), 'Tap again: use the old height', async () => { await ask('#PMEASURESPIN0', /^MEASURESPIN=/, 5000); loadConfig(); });
   function nudgeTicks(pct) { const tr = S ? S.lifter.travel : 1000; return Math.max(2, Math.min(100, Math.round(tr * pct / 100))); }
   function cmdBtn(label, line, cls) { return '<button class="' + (cls || '') + '" data-cm="' + esc(line) + '">' + esc(label) + '</button>'; }
   function buildStep(step) {
@@ -826,20 +998,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       h = '<h3>5 · Lifter calibration</h3><p>The head is homed first if needed. Then the mast creeps down to the bottom switch (this is where the way down is proven), runs end to end four times to measure travel, finds the lowest power each way and builds a speed table. Several minutes on a 19:1.</p>' +
           '<div class="row">' + cmdBtn('Calibrate the lifter', '#PCOMMISSIONRUN', 'primary') + '</div><div id="cmLive" class="note"></div><div class="bar"><i id="cmBar"></i></div>' + res + next;
     } else if (step === 6) {
-      h = '<h3>6 · Safe-spin height (measured)</h3>' +
-          '<div class="callout bad">This is the height above which the head may turn. It is measured here, never guessed: on 2026-09-19 a guessed half-travel height let the head hit the lifter frame. Keep a hand near the E-STOP for the whole step.</div>' +
-          '<p><b>a.</b> Raise to the top and turn the head to 90°. The old height is cleared first, so until you store a new one only the top counts as clear.</p>' +
-          '<div class="row">' + cmdBtn('Raise and turn the head', '#PCOMMISSIONRUN', 'primary') + '</div>' +
-          '<p><b>b.</b> Allow lowering with the head turned (the safety override, 60 s; renew it as often as you need).</p>' +
-          '<div class="row">' + cmdBtn('Override on (60 s)', '#POVERRIDE', 'danger') + '<span class="big" id="cmOvr"></span></div>' +
-          '<p><b>c.</b> Lower in small steps and watch the whole path the head would sweep, not only what is under it now: the lowest part of the head must stay clear of the dome edge and of every frame part it could pass over when it turns. Stop while it is still clearly clear.</p>' +
-          '<div class="row"><button class="primary" id="cmLower1">Lower 1 %</button><button id="cmLower3">Lower 3 %</button><button id="cmRaise1">Raise 1 %</button></div>' +
-          '<div class="grid" id="cmHere" style="margin-top:.5rem"></div>' +
-          '<p><b>d.</b> Store this height. A margin of 3 % of travel (at least 20 ticks) is added.</p>' +
-          '<div class="row"><button class="danger" id="cmUseHere">Use this height…</button></div>' + res +
-          '<p><b>e.</b> Then raise and bring the head home, and end the override.</p>' +
-          '<div class="row">' + cmdBtn('Raise and home the head', ':PA0') + cmdBtn('End the override', '#POVERRIDE0') + '</div>' +
-          '<p class="note" id="cmPrev"></p>' + next;
+      h = '<h3>6 · Safe-spin height (measured)</h3>' + spinHtml('cm', '#PCOMMISSIONRUN') + res + spinEnd('cm') + next;
     } else if (step === 7) {
       h = '<h3>7 · Acceptance</h3><p>Home, 0 %, 50 %, 100 %, home, then one gentle random action. Everything uses the numbers measured in steps 3 to 6.</p>' +
           '<div class="row">' + cmdBtn('Run the acceptance', '#PCOMMISSIONRUN', 'primary') + '</div><div id="cmLive" class="note"></div>' + res +
@@ -868,12 +1027,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       const upd = () => { nx.disabled = !$('cmWireAck').checked; }; $('cmWireAck').onchange = upd; upd();
     }
     if (step === 3) $('cmInvFlip2').onclick = () => { const v = Cfg && Cfg.INVERT ? 0 : 1; ask(() => post('/api/config', 'key=INVERT&value=' + v, { quiet: true }), /^#PINVERT=/, 5000).then((l) => { if (l) toast('Runs backwards is now ' + (v ? 'on' : 'off')); loadConfig(); }); };
-    if (step === 6) {
-      $('cmLower1').onclick = () => send('#PNUDGE-' + nudgeTicks(1));
-      $('cmLower3').onclick = () => send('#PNUDGE-' + nudgeTicks(3));
-      $('cmRaise1').onclick = () => send('#PNUDGE+' + nudgeTicks(1));
-      confirmTap($('cmUseHere'), 'Tap again: store it', async () => { const l = await ask('#PSAFESPINHERE', /^(SAFESPIN=|SAFESPINHERE=refused)/, 5000); if (l && /refused/.test(l)) toast(l.replace(/^SAFESPINHERE=/, ''), true); });
-    }
+    if (step === 6) wireSpin('cm');
   }
   function renderCommission(s) {
     const c = s.commission || { step: 0, active: false, run: 'idle', msg: '' };
@@ -901,15 +1055,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
     }
     if (view === 3) $('cmInvFix').classList.toggle('hidden', !(c.run === 'failed' && /INVERT/.test(c.msg)));
     if (view === 5) { const p = calProgress(s); $('cmBar').style.width = p ? Math.round(p[1] * 100) + '%' : (c.run === 'passed' ? '100%' : '0'); if (p) setText('cmLive', p[0]); }
-    if (view === 6) {
-      setText('cmOvr', s.override > 0 ? s.override + ' s' : 'off');
-      setHtml('cmHere', gridHtml([['Height now', s.lifter.ticks + ' ticks (' + s.lifter.pct + ' %)'], ['Head', s.rotary.deg + '°'], ['Top switch', s.limits.top ? 'closed' : 'open'], ['Safe-spin now', s.safeSpin ? s.safeSpin + ' ticks' : 'top only']]));
-      const turned = Math.min(s.rotary.deg, 360 - s.rotary.deg) >= 45;
-      $('cmUseHere').disabled = !c.active || s.job !== 'NONE' || s.limits.top || !turned || c.run === 'passed';
-      const down = !c.active || s.job !== 'NONE';
-      $('cmLower1').disabled = down; $('cmLower3').disabled = down; $('cmRaise1').disabled = down || s.limits.top;
-      setText('cmPrev', c.prevSafeSpin && c.run !== 'passed' ? 'The height before this step was ' + c.prevSafeSpin + ' ticks. To keep it instead, set it on Setup → Tuning (then this step does not pass).' : '');
-    }
+    if (view === 6) renderSpin('cm', s, c.active, c.run === 'passed');
   }
   $('cmStart').onclick = async () => { const l = await ask('#PCOMMISSIONSTART', /^COMMISSION=/, 5000); if (l && /refused|already/.test(l)) toast(l.replace(/^COMMISSION=/, ''), true); };
   $('cmPause').onclick = () => send('#PCOMMISSIONSTOP');
@@ -931,7 +1077,7 @@ details summary { cursor:pointer; min-height:44px; display:flex; align-items:cen
       ['Override', s.override ? s.override + ' s' : 'off'], ['Alignment', s.alignment], ['E-STOP', s.estop ? 'latched (' + s.estopSource + ')' : 'clear'],
       ['Control tick', 'max ' + s.tick.maxUs + ' µs · late ' + s.tick.late], ['Random', s.random.on ? 'on (level ' + s.random.level + ')' : 'off'],
       ['Light kit', s.light], ['Trigger inputs', s.inputs], ['Settings', s.persist], ['Commissioned', s.commissioned],
-      ['WiFi', s.wifi.ap + ' · ' + s.wifi.clients + ' joined · home ' + s.wifi.sta], ['Mesh', meshText(s.mesh)], ['Memory', s.wifi.memFree != null ? Math.round(s.wifi.memFree / 1024) + ' KB free · lowest ' + Math.round(s.wifi.memLow / 1024) + ' KB' : '-'], ['E-STOP arrivals', 'port 81: ' + s.wifi.estopHits + ' · web: ' + s.wifi.webEstops],
+      ['WiFi', s.wifi.ap + ' · ' + s.wifi.clients + ' joined · home ' + s.wifi.sta], ['WCB Mesh', meshText(s.mesh)], ['Memory', s.wifi.memFree != null ? Math.round(s.wifi.memFree / 1024) + ' KB free · lowest ' + Math.round(s.wifi.memLow / 1024) + ' KB' : '-'], ['E-STOP arrivals', 'port 81: ' + s.wifi.estopHits + ' · web: ' + s.wifi.webEstops],
       ['Stalled links dropped', s.wifi.stalled], ['Up', Math.floor(s.up / 60) + ' min'], ['Build', s.build]]));
     const rt = s.job === 'ROTARYTEST' ? 'Turning: switch passes ' + s.detail : s.program === 'ROTARYTEST' ? 'Getting ready (' + s.job.toLowerCase() + ')' : '';
     setText('rtProg', rt); $('rtRun').disabled = s.job !== 'NONE';

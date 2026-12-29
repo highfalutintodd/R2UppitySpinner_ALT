@@ -75,7 +75,7 @@ class Console final : public TextSink, public Sequencer::Listener, public Dispat
     void applySettings(bool boot);
     void setKey(const Command& c);
     void onRescue(const Command& c, ReqSource src);
-    void onCommission(const Command& c);
+    void onCommission(const Command& c, ReqSource src);
     void importV3Now(bool forced);
     void pushOperatorJob(JobKind k, int32_t a, int32_t c, ReqSource src);
     void requestRestart(uint8_t kind, const char* why);

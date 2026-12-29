@@ -35,6 +35,11 @@
 //                 that height plus a margin
 //   7 Acceptance  home, 0 %, 50 %, 100 %, home, then one gentle random action
 //   8 Complete    commissioned = 2
+//
+// Step 6 can also be run on its own on an unlocked board (#PMEASURESPIN, Setup -> Tuning): a periscope
+// commissioned on the bench needs its height measured again once it is in the dome. The same raise,
+// turn, watched descent and #PSAFESPINHERE; it never touches the commissioning step. The old height
+// stops counting the moment it starts, and comes back only if the operator says so.
 namespace uppity {
 
 class CommissionFlow {
@@ -70,6 +75,9 @@ class CommissionFlow {
     const char* message() const { return msg_; }
     int32_t detail() const { return detail_; }
     uint16_t previousSafeSpin() const { return prevSafeSpin_; }
+    // Another motor profile is another mechanism: its old height must not be offered back.
+    void forgetHeight() { prevSafeSpin_ = 0; if (measuring_) { if (run_ == Run::Busy) h_->cancelMotion(); measuring_ = false; clearRun(); } }
+    bool measuring() const { return measuring_; }       // the safe-spin height is being measured on its own
     static const char* stepName(int s) {
         static const char* k[] = { "not started", "profile", "wiring check", "lift test", "rotary", "calibration", "safe-spin height", "acceptance", "complete" };
         return s >= 0 && s <= Complete ? k[s] : "?";
@@ -82,8 +90,10 @@ class CommissionFlow {
     bool start(const Snapshot& s) {
         Settings& st = h_->settings();
         if (s.estop) { out_->line("COMMISSION=refused (E-STOP latched: reset it first)"); return false; }
+        if (measuring_) { out_->line("COMMISSION=refused (the safe-spin height is being measured: store it or give up first)"); return false; }
         if (st.commissionStep == Complete) { out_->line("COMMISSION=already complete (#PCOMMISSIONRESET runs it again from step 1)"); return false; }
         if (st.commissionStep == NotStarted) { st.commissionStep = Profile; clearRun(); }
+        if (standalone_) { standalone_ = false; clearRun(); }    // a measurement's pass must never count for the step the flow resumes at
         active_ = true;
         h_->settingsChanged();
         out_->printf("COMMISSION=active step %d/%d (%s): the commissioning steps may move the motors even while LOCKED", st.commissionStep, kSteps, stepName(st.commissionStep));
@@ -91,6 +101,12 @@ class CommissionFlow {
     }
     // #PCOMMISSIONSTOP, or an E-STOP: the step is kept for a resume.
     void stop(const char* why) {
+        if (measuring_) {
+            if (run_ == Run::Busy) h_->cancelMotion();
+            measuring_ = false;
+            fail("stopped (%s). Only the top counts as clear until a height is stored", why);
+            return;
+        }
         if (!active_ && run_ != Run::Busy) return;
         bool wasBusy = run_ == Run::Busy;
         if (wasBusy) { h_->cancelMotion(); fail("stopped (%s)", why); }
@@ -101,6 +117,7 @@ class CommissionFlow {
     }
     // #PCOMMISSIONRESET: back to step 1. The board keeps whatever "commissioned" it had until the flow completes again.
     void reset() {
+        measuring_ = false; standalone_ = false;
         if (run_ == Run::Busy) { h_->cancelMotion(); if (randomOurs_) { h_->randomStop(); randomOurs_ = false; } }
         h_->settings().commissionStep = active_ ? Profile : NotStarted;
         clearRun();
@@ -144,12 +161,7 @@ class CommissionFlow {
             }
             case SafeSpin: {
                 if (st.rotaryDisabled) { pass("no rotary fitted: the head never turns, so no safe-spin height is needed"); return true; }
-                if (st.safeSpinTicks) prevSafeSpin_ = st.safeSpinTicks;
-                st.safeSpinTicks = 0;                  // only the top counts until the measured height is stored
-                h_->settingsChanged();
-                out_->printf("SAFESPIN=0 (commissioning: only the top counts as clear until the measured height is stored; it was %u)", prevSafeSpin_);
-                MotionRequest r; r.kind = JobKind::LifterSeek; r.a = s.lifterTravel; r.c = 1;   // to the top switch first, then turn
-                return pushOrFail(r, StageSpinRaise, "raising to the top");
+                return raiseForSpin(s);
             }
             case Acceptance: {
                 static const char* kChain = ":PA0:PP0:PP50:PP100:PA0";
@@ -166,6 +178,37 @@ class CommissionFlow {
                 out_->printf("COMMISSION=nothing to run in step %d (%s): the page's checklist, then #PCOMMISSIONNEXT", st.commissionStep, stepName(st.commissionStep));
                 return false;
         }
+    }
+
+    // #PMEASURESPIN: step 6 on its own, for a board that is already unlocked.
+    bool measureStart(const Snapshot& s, Ms now) {
+        Settings& st = h_->settings();
+        const char* why = nullptr;
+        if (active_) why = "commissioning is active: its step 6 measures it";
+        else if (run_ == Run::Busy) why = "already running";
+        else if (!st.commissioned) why = "the motors are locked: run commissioning first";
+        else if (st.rotaryDisabled) why = "no rotary fitted: the head never turns, so no height is needed";
+        else if (s.estop) why = "E-STOP latched: reset it first";
+        else if (s.activeJob != JobKind::None || h_->chainActive()) why = "something is still moving";
+        else if (s.ticksPerRev <= 0) why = "the rotary has not been measured: run the rotary test first (Diagnostics)";
+        if (why) { out_->printf("MEASURESPIN=refused (%s)", why); return false; }
+        clearRun();
+        startedAt_ = now; measuring_ = true; standalone_ = true;
+        out_->line("MEASURESPIN=started");
+        if (raiseForSpin(s)) return true;
+        measuring_ = false; return false;
+    }
+    // #PMEASURESPIN0: give up and put the height from before back.
+    bool measureCancel() {
+        if (active_) { out_->line("MEASURESPIN=refused (commissioning is active: use its own buttons)"); return false; }
+        if (run_ == Run::Busy) h_->cancelMotion();
+        bool was = measuring_;
+        measuring_ = false; clearRun();
+        Settings& st = h_->settings();
+        if (st.safeSpinTicks == 0 && prevSafeSpin_) { st.safeSpinTicks = prevSafeSpin_; h_->settingsChanged(); was = true; }
+        if (was) { setMsg("not measured: the height is %u ticks%s", st.safeSpinTicks, st.safeSpinTicks ? ", as before" : " (only the top counts)"); standalone_ = true; }
+        out_->printf("MEASURESPIN=off (safe-spin height %u%s)", st.safeSpinTicks, st.safeSpinTicks ? "" : ": only the top counts as clear");
+        return true;
     }
 
     // #PCOMMISSIONNEXT: advance if this step has passed.
@@ -207,7 +250,7 @@ class CommissionFlow {
     bool safeSpinHere(const Snapshot& s) {
         Settings& st = h_->settings();
         const char* why = nullptr;
-        if (!active_ || st.commissionStep != SafeSpin) why = "only in commissioning step 6, after lowering the turned head";
+        if (!measuring_ && (!active_ || st.commissionStep != SafeSpin)) why = "only in commissioning step 6 or after #PMEASURESPIN, once the turned head is lowered";
         else if (run_ == Run::Busy || s.activeJob != JobKind::None) why = "wait until nothing moves";
         else if (s.estop) why = "E-STOP latched";
         else if (s.lifterConf != LifterConfidence::Known) why = "the lifter height is not known";
@@ -228,6 +271,8 @@ class CommissionFlow {
         }
         detail_ = st.safeSpinTicks;
         run_ = Run::Passed;
+        measuring_ = false;
+        prevSafeSpin_ = 0;                             // answered: the old height can no longer come back by itself
         h_->settingsChanged();
         out_->printf("SAFESPIN=%u (saved; %s). Next: raise and bring the head home (:PA0), end the override (#POVERRIDE0)", st.safeSpinTicks, msg_);
         return true;
@@ -236,7 +281,7 @@ class CommissionFlow {
     // ---------------------------------------------------------------- observation (every loop)
 
     void onEvent(const Event& e) {
-        if (e.code == Ev::Estop && e.b) { if (active_ || run_ == Run::Busy) stop("E-STOP"); return; }
+        if (e.code == Ev::Estop && e.b) { if (active_ || measuring_ || run_ == Run::Busy) stop("E-STOP"); return; }
         if (run_ != Run::Busy) return;
         if (e.code == Ev::LimitTop && e.a == 1 && stage_ == StageCreep && upFromBottom_) detail_ = e.b;   // the raw count at the top switch = the travel the creep saw
         if (e.code == Ev::SeekClamped && (stage_ == StageAccChain || stage_ == StageAccRandom || stage_ == StageAccRandomWait))
@@ -302,7 +347,7 @@ class CommissionFlow {
                 if (s.lastProgramId != waitId_ || (s.lastResult != JobResult::DoneTarget && s.lastResult != JobResult::Done)) { failBusy("the turn did not finish (%s %s)", resultName(static_cast<int>(s.lastResult)), reasonName(s.lastReason)); return; }
                 run_ = Run::Idle; stage_ = StageNone;
                 setMsg("head turned %d degrees at the top. Turn the override on, then lower in small steps while watching; stop while the head is still clear and store that height", kTurnDeg);
-                out_->printf("COMMISSION=%s", msg_);
+                out_->printf("%s=%s", tag(), msg_);
                 return;
             }
             case StageAccChain: case StageAccRandom: case StageAccRandomWait: {
@@ -333,6 +378,19 @@ class CommissionFlow {
     bool ended(const Snapshot& s) const { return waitId_ != 0 && static_cast<int32_t>(s.lastProgramId - waitId_) >= 0 && s.activeJob == JobKind::None; }
     static MotionRequest creepRequest(int dir) { MotionRequest r; r.kind = JobKind::LifterCreep; r.a = dir; return r; }   // the wizard creep: continuous, stops on its switch
 
+    const char* tag() const { return standalone_ ? "MEASURESPIN" : "COMMISSION"; }
+    // Step 6's first moves, for the flow and for #PMEASURESPIN: the old height stops counting, up to
+    // the top switch, then (StageSpinRaise) the head turns there.
+    bool raiseForSpin(const Snapshot& s) {
+        Settings& st = h_->settings();
+        if (st.safeSpinTicks) prevSafeSpin_ = st.safeSpinTicks;
+        st.safeSpinTicks = 0;                          // only the top counts until the measured height is stored
+        h_->settingsChanged();
+        out_->printf("SAFESPIN=0 (measuring: only the top counts as clear until the measured height is stored; it was %u)", prevSafeSpin_);
+        MotionRequest r; r.kind = JobKind::LifterSeek; r.a = s.lifterTravel; r.c = 1;   // to the top switch first, then turn
+        return pushOrFail(r, StageSpinRaise, "raising to the top");
+    }
+
     void clearRun() { run_ = Run::Idle; stage_ = StageNone; waitId_ = 0; msg_[0] = '\0'; detail_ = 0; }
     void setMsg(const char* fmt, ...) __attribute__((format(printf, 2, 3))) { va_list ap; va_start(ap, fmt); std::vsnprintf(msg_, sizeof msg_, fmt, ap); va_end(ap); }
     void pass(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
@@ -343,13 +401,14 @@ class CommissionFlow {
     void fail(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         va_list ap; va_start(ap, fmt); std::vsnprintf(msg_, sizeof msg_, fmt, ap); va_end(ap);
         run_ = Run::Failed; stage_ = StageNone; waitId_ = 0;
-        out_->printf("COMMISSION=step %d FAILED: %s", step(), msg_);
+        if (standalone_) out_->printf("MEASURESPIN=FAILED: %s", msg_); else out_->printf("COMMISSION=step %d FAILED: %s", step(), msg_);
     }
     // a failure while busy also ends whatever the flow itself started
     void failBusy(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char m[sizeof msg_]; va_list ap; va_start(ap, fmt); std::vsnprintf(m, sizeof m, fmt, ap); va_end(ap);
         if (randomOurs_) { h_->randomStop(); randomOurs_ = false; }
         if (stage_ == StageAccChain || stage_ == StageAccRandom || stage_ == StageAccRandomWait) h_->cancelMotion();
+        measuring_ = false;
         fail("%s", m);
     }
     void failCreep(const Snapshot& s, int dir) {
@@ -365,11 +424,13 @@ class CommissionFlow {
         if (id == 0) { fail("the command queue is full: try again"); return false; }
         va_list ap; va_start(ap, fmt); std::vsnprintf(msg_, sizeof msg_, fmt, ap); va_end(ap);
         waitId_ = id; stage_ = st; run_ = Run::Busy;
-        out_->printf("COMMISSION=step %d running: %s", step(), msg_);
+        if (standalone_) out_->printf("MEASURESPIN=running: %s", msg_); else out_->printf("COMMISSION=step %d running: %s", step(), msg_);
         return true;
     }
 
     Host* h_ = nullptr; TextSink* out_ = nullptr;
+    bool measuring_ = false;                          // #PMEASURESPIN is under way
+    bool standalone_ = false;                         // run_/msg_ belong to #PMEASURESPIN, not to a commissioning step
     bool active_ = false, randomOurs_ = false, calValidAtStart_ = false, upFromBottom_ = false;
     Run run_ = Run::Idle;
     Stage stage_ = StageNone;
