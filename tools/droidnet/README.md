@@ -17,6 +17,11 @@ for firmware 4.0.0-beta.1. It starts from the community v3.5.3 entry upstream (c
   command id is removed: the catalog bump is minor (4.6.0 to 4.7.0), not major, and v3 builders
   keep their button.
 
+**Now at firmware 4.0.0-beta.5 (library 4.8.0), upstream PR #15, opened 2026-12-29.** It contains PR #14
+(4.7.1, beta.2: the seek rule in the routing note, `:PH{speed}` renamed) and adds `:PM{level},{minutes}`,
+`:PM0` and `#PSOFTHOME{0/1}`. `#PMESHMOVE` and `#PMEASURESPIN` are left out: the board refuses them from the
+bus and the mesh.
+
 Deliberately left out: anything that unlocks the board, overrides the safety rules or changes a
 measured clearance (`#PUNLOCK`, `#PCOMMISSION…`, `#POVERRIDE`, `#PSETHOME`, `#PSAFESPIN`,
 `#PTRAVEL`, the jog and nudge commands). Those belong at the droid, on the USB console or the
