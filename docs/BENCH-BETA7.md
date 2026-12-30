@@ -34,3 +34,5 @@ Written 2026-12-30, asked for by Greg. Host tests pass (273) and it compiles (1,
 5. `:PMG,1`: `for 1 min`, stowed about 63 s after the start.
 
 All 7 homes parked with the switch closed at rest. No fault, no stall, no E-STOP.
+
+**4.0.0-beta.7 prepared 2026-12-30:** the same code with the version string changed (commit `0fa253f`, build `c32eb428`, 1,272,915 bytes, 273 host tests, compiled clean). Release files made by `tools/release.sh`, checksums verified. This exact build has not run on hardware yet; Todd installs it from the page's update check once it is published (Droid Bench `2026-12-30-uppity-beta7-release`, step 2).
