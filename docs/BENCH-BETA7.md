@@ -137,3 +137,8 @@ since boot): WCB1's USB on droidnet-body (225 lines, ~90 min since the WCB boote
 (104 lines, the same span; WCB2 does have a Booster, the note above is wrong). No `&PERI,` data line on either; the
 only mentions are WCB discovery (`[WDP] learned WCB5 Todd Periscope`, the `&PERI` capability tag). The periscope's
 own serial port on WCB2 (S2) cannot be heard from USB, but a mesh broadcast reaches every port alike, and none was seen.
+
+**4.0.0-beta.7 prepared 2026-12-30:** test4's code with the version string changed (commit `74f0e68`, build `200f3edd`,
+1,275,571 bytes, 279 host tests, compiled clean). Release files made by `tools/release.sh`, checksums verified. This exact
+build has not run on hardware; Todd installs it from the page once it is published (Droid Bench
+`2026-12-30-uppity-beta7-release`, step 2).
