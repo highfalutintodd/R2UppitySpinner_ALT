@@ -191,6 +191,10 @@ class CommissionFlow {
         else if (s.estop) why = "E-STOP latched: reset it first";
         else if (s.activeJob != JobKind::None || h_->chainActive()) why = "something is still moving";
         else if (s.ticksPerRev <= 0) why = "the rotary has not been measured: run the rotary test first (Diagnostics)";
+        // The height is read off the count, and the top switch sets the count to the travel in use. With
+        // only the profile's guess the stored height would be off by the guess's error, and would start
+        // to count the moment a calibration arrived (code review 2026-12).
+        else if (!travelMeasured(st, h_->calibration())) why = "the lifter travel has not been measured: run the calibration first (Setup, Motor), or set #PTRAVEL";
         if (why) { out_->printf("MEASURESPIN=refused (%s)", why); return false; }
         clearRun();
         startedAt_ = now; measuring_ = true; standalone_ = true;
@@ -254,6 +258,7 @@ class CommissionFlow {
         else if (run_ == Run::Busy || s.activeJob != JobKind::None) why = "wait until nothing moves";
         else if (s.estop) why = "E-STOP latched";
         else if (s.lifterConf != LifterConfidence::Known) why = "the lifter height is not known";
+        else if (!travelMeasured(st, h_->calibration())) why = "the lifter travel has not been measured, so this height cannot be trusted: run the calibration first";
         else if (s.topLimit) why = "the mast is still at the top: lower it first";
         else if (s.homeConf == HomeConfidence::SwitchLive || s.homeConf == HomeConfidence::Unknown || s.ticksPerRev <= 0) why = "the head is not turned (or its angle is unknown): turn it at the top first";
         else { int d = s.rotaryDeg % 360; if (d < 0) d += 360; if (d > 180) d = 360 - d; if (d < kTurnedDeg) why = "the head is within 45 degrees of home: turn it at the top first"; }

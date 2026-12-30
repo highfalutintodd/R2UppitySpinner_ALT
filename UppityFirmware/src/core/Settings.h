@@ -226,6 +226,10 @@ inline void takeCalibration(Calibration& c, const CalibrateResult& r, uint8_t mo
 
 inline bool calibrationApplies(const Settings& s, const Calibration& c) { return c.valid && c.motor == s.motor; }
 
+// Is the travel in use a number from this lifter (calibrated, or the builder's #PTRAVEL)? Without one
+// the count at the top is the profile's guess, and a height read from it means nothing.
+inline bool travelMeasured(const Settings& s, const Calibration& c) { return s.travelTicks != 0 || calibrationApplies(s, c); }
+
 // Effective travel: the builder's explicit figure wins, then the calibration, then the profile.
 inline Ticks effectiveTravel(const Settings& s, const Calibration& c) {
     if (s.travelTicks) return s.travelTicks;
@@ -279,7 +283,7 @@ inline MotionConfig toMotionConfig(const Settings& s, const Calibration& c) {
     m.minPowerDown = s.minPowerDownPct ? pctToThrottle(s.minPowerDownPct) : (cal ? static_cast<Throttle>(c.minDown) : 0);
     m.approachPower = s.approachPowerPct ? pctToThrottle(s.approachPowerPct) : 0;
     m.travelTicks = s.travelTicks ? s.travelTicks : (cal ? c.travel : 0);
-    m.travelCalibrated = s.travelTicks != 0 || cal;
+    m.travelCalibrated = travelMeasured(s, c);
     m.bootBottomTicks = cal ? -static_cast<Ticks>(c.bottomRest) : 0;
     m.lifterInverted = s.inverted != 0;
     m.safeSpinTicks = s.safeSpinTicks;
@@ -383,6 +387,9 @@ inline void setStringField(Settings& s, const StringKey& k, const char* v) { std
 // is refused with nothing changed (sanitize() used to turn it into the published default
 // "Astromech" and save that). Empty clears the home network, which is fine.
 inline bool acceptStringValue(const StringKey& k, const char* v) {
+    // A value that does not fit its field is refused whole: it used to be cut short and saved, so a
+    // 40-character access-point password became its first 32 characters (code review 2026-12).
+    if (v && std::strlen(v) >= k.cap) return false;
     if (std::strcmp(k.name, "APPASS") == 0) return v && std::strlen(v) >= 8;
     if (std::strcmp(k.name, "MESHMAC") == 0) { uint8_t a, b; return v && (v[0] == '\0' || parseMeshMac(v, a, b)); }
     if (std::strcmp(k.name, "MESHPASS") == 0) return v && std::strlen(v) < sizeof(Settings::meshPass);
@@ -397,9 +404,11 @@ inline void canonicalStringValue(const StringKey& k, const char* v, char* out, s
 }
 // What an out-of-range text value is told (nothing was changed).
 inline const char* stringValueRule(const StringKey& k) {
-    if (std::strcmp(k.name, "APPASS") == 0) return "WPA2 needs 8 or more characters";
+    if (std::strcmp(k.name, "APPASS") == 0) return "8 to 32 characters";
     if (std::strcmp(k.name, "MESHMAC") == 0) return "two hex octets, e.g. 3C:4E";
     if (std::strcmp(k.name, "MESHPASS") == 0) return "at most 39 characters";
+    if (std::strcmp(k.name, "SSID") == 0) return "at most 32 characters";
+    if (std::strcmp(k.name, "PASS") == 0) return "at most 64 characters";
     return "not accepted";
 }
 inline const SettingKey* findSettingKey(const char* name, size_t len) {

@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.0.0-beta.6 — 2026-12-30 (pre-release for testers)
+
+Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Four fixes from a review of everything since October; each has a test that fails on the old code. Nothing changes how the periscope moves day to day.
+
+**Fixed**
+- **A head that jams during the last move of a home is no longer a good home.** With a home offset set
+  (and the gentle finish off), a stall in the move to the offset spot ended the home as done: no stall
+  fault, and `:PH` lowered the mast. It is now `HOME STALLED`, and the mast stays up.
+- **The safe-spin height can only be measured once the travel is known.** `#PMEASURESPIN` and
+  `#PSAFESPINHERE` are refused until the lifter is calibrated or `#PTRAVEL` is set. Measured against the
+  profile's guessed travel, the stored height was off by the guess's error and began to count after a later
+  calibration. Only boards unlocked without commissioning could get there.
+- **A restart never happens with a motor running.** The restart the WCB mesh asks for when it cannot move
+  the board's WiFi to a new channel went ahead after 5 seconds, even during a spin or a calibration. It now
+  waits for the move to end.
+- **A WiFi name or password that is too long is refused**, with nothing changed. Typed on the serial
+  console, a 40-character access point password was cut to 32 and saved. The page already limited them.
+
 ## 4.0.0-beta.5 — 2026-12-29 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Most of this comes

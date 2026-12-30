@@ -400,7 +400,7 @@ class RotaryHome {
                 StepOutcome m = move_.step(in, out);
                 if (m.result != StepResult::Running) {
                     out = brakeCmd(); moveActive_ = false;
-                    if (m.result != StepResult::Done) { noteOffsetMove(m); finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_; }
+                    if (m.result != StepResult::Done) { noteOffsetMove(m); finish(m); return pending_; }   // a stalled head is not a home (code review 2026-12)
                     Ticks over = (pos - moveTarget_) * moveDir_;           // the coast of a floor-speed move, measured here
                     offCoast_ = (over > 0 ? over : 0) + offExtra_;
                     beginOffsetIn(pos, now);
@@ -436,7 +436,7 @@ class RotaryHome {
                 StepOutcome m = move_.step(in, out);
                 if (m.result != StepResult::Running) {
                     out = brakeCmd(); moveActive_ = false;
-                    if (m.result != StepResult::Done) { noteOffsetMove(m); finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_; }
+                    if (m.result != StepResult::Done) { noteOffsetMove(m); finish(m); return pending_; }   // a stalled head is not a home (code review 2026-12)
                     pauseUntil_ = now + kInterMoveMs;
                     enter(Phase::OffsetWalk, now);
                 }
@@ -452,7 +452,7 @@ class RotaryHome {
                     StepOutcome m = move_.step(in, out);
                     if (m.result != StepResult::Running) {
                         out = brakeCmd(); moveActive_ = false; pauseUntil_ = now + kInterMoveMs;
-                        if (m.result != StepResult::Done) { noteOffsetMove(m); finish(StepOutcome::done(JobResult::Done, Reason::None, res_.zero)); return pending_; }
+                        if (m.result != StepResult::Done) { noteOffsetMove(m); finish(m); return pending_; }   // a stalled head is not a home (code review 2026-12)
                     }
                     return StepOutcome::running();
                 }

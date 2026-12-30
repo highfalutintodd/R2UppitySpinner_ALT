@@ -1,6 +1,6 @@
 # Uppity Spinner ALT 4.0 — serial commands
 
-For firmware 4.0.0-beta.5 (the v4 rewrite). Everything here is taken from the firmware source:
+For firmware 4.0.0-beta.6 (the v4 rewrite). Everything here is taken from the firmware source:
 `UppityFirmware/src/core/Parser.h` (the grammar), `Settings.h` (the setting keys),
 `src/arduino/Console.cpp` (what each `#P` command does and prints) and `MeshProtocol.h` (the mesh).
 On the board, `#PHELP` prints the short list.
@@ -218,7 +218,7 @@ have measured it clears.
 | `#PCOMMISSIONSTOP` | pause; the step is kept |
 | `#PCOMMISSIONRESET` | back to the first step |
 | `#PCOMMISSIONBYPASS` | unlock without commissioning (expert; `#PLOCK` undoes it) |
-| `#PMEASURESPIN` | commissioning step 6 on its own, for a commissioned board (the page: Setup → Tuning): the old safe-spin height stops counting, the mast goes to the top and the head turns 90 degrees; then lower under `#POVERRIDE` with `#PNUDGE` and store with `#PSAFESPINHERE`. USB console or the page only |
+| `#PMEASURESPIN` | commissioning step 6 on its own, for a commissioned board (the page: Setup → Tuning): the old safe-spin height stops counting, the mast goes to the top and the head turns 90 degrees; then lower under `#POVERRIDE` with `#PNUDGE` and store with `#PSAFESPINHERE`. USB console or the page only. Refused until the lifter travel is calibrated or set with `#PTRAVEL`: a height read against the profile's guessed travel would be wrong. |
 | `#PMEASURESPIN0` | give up measuring and put the old height back |
 | `#PSAFESPINHERE` | commissioning step 6 or after `#PMEASURESPIN`, with the head turned at least 45 degrees and the mast below the top: store this height plus a margin as the safe-spin height |
 
@@ -293,9 +293,9 @@ Text settings take `=` and the text: `#PSSID=My Network`. `#PSSID=` clears it.
 
 | Key | Value | Default | Meaning | |
 |---|---|---|---|---|
-| `SSID` | up to 32 characters | empty | home network to join; empty = access point only | restart |
-| `PASS` | up to 64 characters | empty | home network password (secret) | restart |
-| `APPASS` | 8-32 characters (a longer one is cut to 32 without a warning) | `Astromech` | the board's own access point password (secret) | restart |
+| `SSID` | up to 32 characters (a longer one is refused) | empty | home network to join; empty = access point only | restart |
+| `PASS` | up to 64 characters (a longer one is refused) | empty | home network password (secret) | restart |
+| `APPASS` | 8-32 characters (shorter or longer is refused, nothing changed) | `Astromech` | the board's own access point password (secret) | restart |
 | `MESHMAC` | two hex octets, e.g. `3C:4E` | empty | the WCBs' MAC octets 2 and 3 | restart |
 | `MESHPASS` | up to 39 characters | empty | the WCBs' mesh password (secret) | restart |
 

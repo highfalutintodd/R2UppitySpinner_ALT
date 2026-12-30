@@ -380,3 +380,27 @@ TEST(measure_spin_old_height_does_not_survive_a_motor_change) {
     onMotorChanged(r.s); r.flow.forgetHeight(); r.apply(); r.run(5);
     CHECK(!r.flow.measuring()); r.flow.measureCancel(); CHECK_EQ(r.s.safeSpinTicks, 0);
 }
+
+// Code review 2026-12: the height is read off the count, and the top switch sets the count to the travel
+// in use. Measured against the profile's guess (an unlocked board that was never calibrated), the stored
+// height is wrong by the guess's error and starts to count the moment a calibration arrives.
+TEST(measure_spin_is_refused_until_the_travel_is_measured) {
+    FlowRig r(false, 450);
+    r.s.commissioned = 1; r.s.travelTicks = 0; r.apply(); r.run(3);                  // #PUNLOCK, no #PTRAVEL, no calibration
+    CHECK(!travelMeasured(r.s, r.cal));
+    CHECK(!r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));
+    CHECK(r.out.has("MEASURESPIN=refused (the lifter travel has not been measured"));
+    CHECK_EQ(r.s.safeSpinTicks, 225); CHECK(!r.flow.measuring());                    // nothing cleared, nothing moved
+    CHECK(r.g.sup.activeJob() == JobKind::None); CHECK_EQ(r.g.queue.size(), 0);
+    r.s.travelTicks = 450; r.apply(); r.run(3);                                      // the builder's own number counts
+    CHECK(r.flow.measureStart(r.g.snap(), r.g.hal.nowMs()));
+}
+
+TEST(safe_spin_here_is_refused_when_the_travel_stops_being_measured) {
+    FlowRig r(false, 450);
+    measureToTurned(r); lowerTurned(r, 3);
+    r.s.travelTicks = 0; r.apply(); r.run(3);                                        // #PTRAVEL0 with no calibration behind it
+    CHECK(!r.flow.safeSpinHere(r.g.snap()));
+    CHECK(r.out.has("the lifter travel has not been measured"));
+    CHECK_EQ(r.s.safeSpinTicks, 0);
+}

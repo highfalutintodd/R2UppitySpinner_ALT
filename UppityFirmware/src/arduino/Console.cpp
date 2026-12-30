@@ -4,6 +4,7 @@
 #include <esp_app_desc.h>
 #include "Console.h"
 #include "../core/MeshProtocol.h"
+#include "../core/RestartGate.h"
 #include "../core/EventFormat.h"
 #include "../../Version.h"
 #include "../../Board.h"
@@ -198,11 +199,10 @@ void Console::update(Ms now) {
     if (n > 0) d_.disp->submitDirector(chain, n);
     // flash
     d_.persist->update(snap, *d_.sup);
-    if (restartKind_ && elapsed(now, restartAt_) > 300) {
-        bool idle = snap.activeJob == JobKind::None && !snap.enabled && !d_.persist->pending();
-        bool late = elapsed(now, restartAt_) > 5000;
-        if (idle || late) {
-            if (!idle) line("RESTART=after 5 s without the board going idle; a pending save may be lost");
+    if (restartKind_) {
+        RestartGo go = restartGate(snap.activeJob != JobKind::None, snap.enabled, d_.persist->pending(), elapsed(now, restartAt_));
+        if (go != RestartGo::Wait) {
+            if (go == RestartGo::NowLate) line("RESTART=after 5 s without the board going idle; a pending save may be lost");
             if (restartKind_ == 2) d_.persist->factoryReset();     // disarmed here, like every other NVS write
             d_.usb->flush(); ESP.restart();
         }
