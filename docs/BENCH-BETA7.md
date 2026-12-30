@@ -142,3 +142,5 @@ own serial port on WCB2 (S2) cannot be heard from USB, but a mesh broadcast reac
 1,275,571 bytes, 279 host tests, compiled clean). Release files made by `tools/release.sh`, checksums verified. This exact
 build has not run on hardware; Todd installs it from the page once it is published (Droid Bench
 `2026-12-30-uppity-beta7-release`, step 2).
+
+4.0.0-beta.7 **published 2026-12-30**: `claude/random-seconds` pushed, `origin/v4` at `6e96fe5`, annotated tag `v4.0.0-beta.7` on `74f0e68`, GitHub pre-release (v3.6.0 stays Latest), `firmware` branch at `034cf2f`; the downloads and the update-check address verified against the Desktop files.
