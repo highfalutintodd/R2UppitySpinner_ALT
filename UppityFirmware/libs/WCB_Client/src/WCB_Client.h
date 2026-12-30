@@ -789,6 +789,10 @@ public:
     // the target is reachable before dispatching a critical command.
     bool isOnline(uint8_t wcb_number);
 
+    // UPPITY PATCH (see ../VENDORED.md): true if any frame from this board was heard within the offline
+    // window (50 s), tracked or not, advertising or not. Read-only; for the periscope's list of boards.
+    bool heardLately(uint8_t wcb_number) const { return wcb_number >= 1 && wcb_number <= WCB_MAX_BOARDS && _csHeard(wcb_number, millis()); }
+
     // ── Delivery statistics ──────────────────────────────────────────────────
     // Read-only counters for the ETM COMMAND layer. See WCBPeerStats above for
     // exactly what is and is not counted, and for the per-peer invariant.

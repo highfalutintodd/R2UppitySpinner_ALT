@@ -19,7 +19,7 @@
 //     their default when an older blob is loaded; nothing is ever moved or retyped.
 namespace uppity {
 
-constexpr uint16_t kSettingsSchema = 6;
+constexpr uint16_t kSettingsSchema = 7;
 
 struct Settings {
     // ---- 4-byte ----
@@ -79,8 +79,11 @@ struct Settings {
     char     meshMac[6] = {};        // "3C:4E": the 2nd and 3rd MAC octets (?MAC,2 / ?MAC,3 in ?BACKUP); empty = not set
     char     meshPass[40] = {};      // the WCBs' mesh password (?EPASS in ?BACKUP), at most 39 characters; never printed
     uint8_t  meshReserved[11] = {};
+    // ---- schema 7: appended at 288 ----
+    char     meshName[25] = {};      // what the WCBs call this board, at most 24 bytes; empty = "Uppity Spinner"
+    uint8_t  meshNameReserved[3] = {};
 };
-static_assert(sizeof(Settings) == 288, "Settings layout changed: append at the end (1-byte types), keep the size a multiple of 4, bump kSettingsSchema");
+static_assert(sizeof(Settings) == 316, "Settings layout changed: append at the end (1-byte types), keep the size a multiple of 4, bump kSettingsSchema");
 constexpr size_t kSettingsSchema2Size = 80;   // what a schema 1/2 blob measures
 
 // Clamp every field into its legal range. Runs after every load and every set.
@@ -119,7 +122,7 @@ inline void sanitize(Settings& s) {
     if (s.meshId > 19) s.meshId = 0;
     if (s.meshQty > 19) s.meshQty = 0;
     if (s.meshChannel < 1 || s.meshChannel > 11) s.meshChannel = 1;     // WCB_Client::setMeshChannel takes 1-11
-    s.meshMac[sizeof s.meshMac - 1] = '\0'; s.meshPass[sizeof s.meshPass - 1] = '\0';
+    s.meshMac[sizeof s.meshMac - 1] = '\0'; s.meshPass[sizeof s.meshPass - 1] = '\0'; s.meshName[sizeof s.meshName - 1] = '\0';
 }
 
 // "3C:4E" (or "3c:4e", "3C-4E", "3C 4E", "0x3C:0x4E") -> the two octets. False for anything else.
@@ -172,6 +175,7 @@ inline uint16_t migrateSettings(Settings& out, const uint8_t* blob, size_t n) {
     // schema 3 appended the WiFi fields past the old end: a shorter blob leaves them at their defaults
     // schema 4 carved commissionStep from the reserve: an older blob reads 0 there, "not started"
     // schema 5 appended the mesh fields past the old end: a shorter blob leaves them at their defaults (off)
+    // schema 7 appended meshName past the old end: a shorter blob leaves it empty (the standard name)
     out = tmp;
     out.schema = kSettingsSchema;
     sanitize(out);
@@ -356,11 +360,11 @@ inline const SettingKey kSettingKeys[] = {
     { "THEME",      [](const Settings& s) { return (int32_t)s.theme; },           [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 1)) return false; s.theme = (uint8_t)v; return true; }, "web UI: 0 paper (light), 1 dark" },
     { "RANDOMLIGHT", [](const Settings& s) { return (int32_t)s.randomLight; },   [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 8)) return false; s.randomLight = (uint8_t)v; return true; }, "light kit in random mode: 0 leave alone, 1-7 that mode, 8 a new one each action; off when it ends" },
     { "COMMISSIONED", [](const Settings& s) { return (int32_t)s.commissioned; },  [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 2)) return false; s.commissioned = (uint8_t)v; return true; }, "0 locked, 1 bench unlock, 2 commissioned" },
-    { "MESHQTY",    [](const Settings& s) { return (int32_t)s.meshQty; },         [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 19)) return false; s.meshQty = (uint8_t)v; return true; }, "how many WCBs (?WCBQ in a WCB's ?BACKUP); after #PRESTART" },
+    { "MESHQTY",    [](const Settings& s) { return (int32_t)s.meshQty; },         [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 19)) return false; s.meshQty = (uint8_t)v; return true; }, "how many WCBs (?WCBQ in a WCB's ?BACKUP; boards above it are found by themselves); after #PRESTART" },
     { "MESHID",     [](const Settings& s) { return (int32_t)s.meshId; },          [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 19)) return false; s.meshId = (uint8_t)v; return true; }, "this board's mesh id 1-19, unused by any other board; after #PRESTART" },
     { "MESHCHAN",   [](const Settings& s) { return (int32_t)s.meshChannel; },     [](Settings& s, int32_t v) { if (!setkey::inRange(v, 1, 11)) return false; s.meshChannel = (uint8_t)v; return true; }, "the WCBs' WiFi channel 1-11 (?WCBCH in a WCB's ?BACKUP, usually 1); after #PRESTART" },
     { "MESHCRC",    [](const Settings& s) { return (int32_t)s.meshCrc; },         [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 1)) return false; s.meshCrc = (uint8_t)v; return true; }, "0/1 as the WCBs' checksum setting (on by default); after #PRESTART" },
-    { "MESHHB",     [](const Settings& s) { return (int32_t)s.meshHbS; },         [](Settings& s, int32_t v) { if (!setkey::inRange(v, 5, 300)) return false; s.meshHbS = (uint16_t)v; return true; }, "seconds between &PERI,HB heartbeats, 5-300; after #PRESTART" },
+    { "MESHHB",     [](const Settings& s) { return (int32_t)s.meshHbS; },         [](Settings& s, int32_t v) { if (!setkey::inRange(v, 5, 300)) return false; s.meshHbS = (uint16_t)v; return true; }, "seconds between &PERI,HB heartbeats to the controller, 5-300; after #PRESTART" },
     { "MESH",       [](const Settings& s) { return (int32_t)s.meshEnabled; },     [](Settings& s, int32_t v) { if (!setkey::inRange(v, 0, 1)) return false; s.meshEnabled = (uint8_t)v; return true; }, "0/1 join the WCB mesh (the home network is then not joined); after #PRESTART" },
 };
 constexpr int kSettingKeyCount = static_cast<int>(sizeof(kSettingKeys) / sizeof(kSettingKeys[0]));
@@ -373,6 +377,7 @@ inline const StringKey kStringKeys[] = {
     { "APPASS", offsetof(Settings, apPass),  sizeof(Settings::apPass),  true,  "access point password, 8+ characters; after #PRESTART" },
     { "MESHMAC",  offsetof(Settings, meshMac),  sizeof(Settings::meshMac),  false, "the WCBs' MAC octets 2 and 3 (?MAC,2 and ?MAC,3 in a WCB's ?BACKUP), e.g. 3C:4E; after #PRESTART" },
     { "MESHPASS", offsetof(Settings, meshPass), sizeof(Settings::meshPass), true,  "the WCBs' mesh password (?EPASS in a WCB's ?BACKUP), at most 39 characters; after #PRESTART" },
+    { "MESHNAME", offsetof(Settings, meshName), sizeof(Settings::meshName), false, "this board's name on the WCB mesh, at most 24 characters; empty = Uppity Spinner; after #PRESTART" },
 };
 constexpr int kStringKeyCount = static_cast<int>(sizeof(kStringKeys) / sizeof(kStringKeys[0]));
 inline const StringKey* findStringKey(const char* name, size_t len) {
@@ -393,6 +398,9 @@ inline bool acceptStringValue(const StringKey& k, const char* v) {
     if (std::strcmp(k.name, "APPASS") == 0) return v && std::strlen(v) >= 8;
     if (std::strcmp(k.name, "MESHMAC") == 0) { uint8_t a, b; return v && (v[0] == '\0' || parseMeshMac(v, a, b)); }
     if (std::strcmp(k.name, "MESHPASS") == 0) return v && std::strlen(v) < sizeof(Settings::meshPass);
+    if (std::strcmp(k.name, "MESHNAME") == 0) {     // it lands in the WCBs' own comma and bracket lists, and in other boards' pages
+        for (const char* p = v ? v : ""; *p; ++p) { unsigned char c = static_cast<unsigned char>(*p); if (c < 0x20 || c == 0x7f || std::strchr("\"\\,[]<>|", *p)) return false; }
+    }
     return true;
 }
 // The form a text value is stored in: MAC octets always as "3C:4E" (the field holds 5 characters,
@@ -407,6 +415,7 @@ inline const char* stringValueRule(const StringKey& k) {
     if (std::strcmp(k.name, "APPASS") == 0) return "8 to 32 characters";
     if (std::strcmp(k.name, "MESHMAC") == 0) return "two hex octets, e.g. 3C:4E";
     if (std::strcmp(k.name, "MESHPASS") == 0) return "at most 39 characters";
+    if (std::strcmp(k.name, "MESHNAME") == 0) return "at most 24 characters (an accented one counts as 2), without \" \\ , [ ] < > |";
     if (std::strcmp(k.name, "SSID") == 0) return "at most 32 characters";
     if (std::strcmp(k.name, "PASS") == 0) return "at most 64 characters";
     return "not accepted";

@@ -514,6 +514,7 @@ void Console::printConfig() {
     if (tprUnmeasured(s_)) printf("INFO=ROTARYTPR is %.1f but not a confident measurement (v3's figure, or a spread over 5 %%): written as 0, so a restore measures it again", s_.ticksPerRev);
     printf("#PSSID=%s", s_.staSsid);
     printf("#PMESHMAC=%s", s_.meshMac);
+    printf("#PMESHNAME=%s", s_.meshName);
     printf("INFO=PASS %s, APPASS %s, MESHPASS %s (passwords are never printed)", s_.staPass[0] ? "set" : "empty", std::strcmp(s_.apPass, "Astromech") == 0 ? "default" : "custom", s_.meshPass[0] ? "set" : "empty");
     printSequences();
     printf("CONFIG=end travel_in_use=%ld%s", static_cast<long>(effectiveTravel(s_, cal_)), s_.travelTicks ? " (#PTRAVEL)" : calibrationApplies(s_, cal_) ? " (calibrated)" : " (profile guess)");
@@ -568,7 +569,7 @@ void Console::printHelp() {
     line("CFG=#PRESUME #PSTATE #PSTATUS #PCONFIG #PCAL #PSC #PROTARYTEST[n] #PCLEARFAULT #PUNLOCK #PLOCK #PS<n>:<seq> #PL #PD<n> #PSEQNAME<n>=<name> #PZERO #PR #PNCL/#PNOL/#PNCR/#PNOR #PV3 #PV3IMPORT #PRESTART #PFACTORY #PHELP");
     line("WIFI=#PSSID=<home network> #PPASS=<its password> #PAPPASS=<access point password> #PWIFI0/1 #PAPCHANNEL<1-13> #PWIFIRESET (all after #PRESTART)");
     line("RESCUE=#POVERRIDE (60 s) #POVERRIDE0 #PJOGL+/- #PJOGR+/-[pct] (2 s) #PNUDGE<+-ticks> #PSETHOME");
-    line("MESH=#PMESHMAC=3C:4E #PMESHPASS=<the WCBs' password> #PMESHQTY<n> #PMESHID<1-19> #PMESHCHAN<1-11> #PMESHCRC0/1 #PMESHHB<5-300 s> #PMESH0/1 #PMESHMOVE<1-11>=move the whole mesh now (after #PRESTART; mesh on = no home network; read the values from a WCB's ?BACKUP)");
+    line("MESH=#PMESHMAC=3C:4E #PMESHPASS=<the WCBs' password> #PMESHQTY<n> #PMESHID<1-19> #PMESHNAME=<its name on the mesh> #PMESHCHAN<1-11> #PMESHCRC0/1 #PMESHHB<5-300 s> #PMESH0/1 #PMESHMOVE<1-11>=move the whole mesh now (after #PRESTART; mesh on = no home network; read the values from a WCB's ?BACKUP)");
     line("SETUP=#PCOMMISSION (status) #PCOMMISSIONSTART #PCOMMISSIONRUN #PCOMMISSIONNEXT #PCOMMISSIONSTOP #PCOMMISSIONRESET #PCOMMISSIONBYPASS #PSAFESPINHERE (step 6) #PMEASURESPIN (step 6 on its own; #PMEASURESPIN0 gives up)");
     String keys = "KEYS=";
     for (int i = 0; i < kSettingKeyCount; ++i) { keys += "#P"; keys += kSettingKeys[i].name; keys += ' '; }

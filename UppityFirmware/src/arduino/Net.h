@@ -94,7 +94,7 @@ class Net {
     int otaLoggedPct_ = -1;
     uint32_t staNextTryMs_ = 0, staBackoffMs_ = 15000;
     bool otaRefused_ = false, otaFailed_ = false;
-    char json_[3072];
+    char json_[4608];                             // 1.4 KB of it for a full mesh of 20 named boards
     char logBuf_[4096];
     char logJson_[6144];
     void* task_ = nullptr;

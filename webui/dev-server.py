@@ -36,7 +36,7 @@ class Sim:
     def __init__(self):
         self.lock = threading.Lock()
         self.t0 = time.time(); self.build = "%08x" % random.getrandbits(32)
-        self.cfg = todd(); self.strings = {"SSID": "WordNet", "PASS": "(set)", "APPASS": "", "MESHMAC": "", "MESHPASS": ""}
+        self.cfg = todd(); self.strings = {"SSID": "WordNet", "PASS": "(set)", "APPASS": "", "MESHMAC": "", "MESHPASS": "", "MESHNAME": ""}
         self.cal = {"valid": True, "applies": True, "travel": 1179, "minUp": 250, "minDown": 150, "motor": 1}
         self.lifter = 0.0; self.lifterKnown = True; self.target = None; self.liftSpeed = 700.0
         self.rot = 0.0; self.rotTarget = None; self.spin = 0.0; self.rotKnown = True; self.homeProv = "SWITCH"
@@ -218,7 +218,7 @@ class Sim:
     def config(self):
         with self.lock:
             c = dict(self.cfg); c.update({"SSID": self.strings["SSID"], "PASS": "(set)" if self.strings["PASS"] else "", "APPASS": "(set)" if self.strings["APPASS"] else "", "apSsid": "R2Uppity-SIM0",
-                      "MESHMAC": self.strings["MESHMAC"], "MESHPASS": "(set)" if self.strings["MESHPASS"] else ""})
+                      "MESHMAC": self.strings["MESHMAC"], "MESHNAME": self.strings["MESHNAME"], "MESHPASS": "(set)" if self.strings["MESHPASS"] else ""})
             m = self.cfg["MOTOR"]; cap = 75 if m == 1 and not self.cfg["EXPERT"] else 100; prof = [65, 45, 30][m]
             cal = self.cal["valid"] and self.cal["motor"] == m
             c["cal"] = dict(self.cal, applies=cal)
@@ -242,7 +242,7 @@ class Sim:
         m = {"enabled": bool(self.cfg["MESH"]), "on": on, "missing": self.mesh_missing(), "failed": False, "dropped": 0, "id": self.cfg["MESHID"], "qty": self.cfg["MESHQTY"], "chan": self.cfg["MESHCHAN"]}
         if on:
             up = int(time.time() - self.t0)
-            m.update({"wcbs": [1] * self.cfg["MESHQTY"], "controller": True, "neighbours": self.cfg["MESHQTY"] + 1, "rx": up // 3, "ours": up // 30,
+            m.update({"boards": [[i, 1 if i != 4 else 0, 0, n, "7.1.2_240058RDEC2026" if n else ""] for i, n in ((1, "Body"), (2, "Dome"), (3, "Domeplate"), (4, "")) if i <= max(3, self.cfg["MESHQTY"])] + [[6, 1, 0, "", ""], [14, 1, 1, "Roam-A-Dome", "2.1.0"], [20, 1, 0, "NaviCore", "v0.2.0_252112ROCT26"]], "rx": up // 3, "ours": up // 30,
                       "estops": 0, "hb": max(0, (up - 3) // self.cfg["MESHHB"]), "lastHbS": (up - 3) % self.cfg["MESHHB"], "lastRxS": up % 3, "lastFrom": 20, "txFail": 0})
         return m
 

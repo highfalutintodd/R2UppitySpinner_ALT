@@ -171,7 +171,7 @@ progress, random mode can only be started from the USB console or the page.
 | `#PSTATE` | four lines: `STATE=` (state, lifter count/travel and %, its confidence, rotary ticks and degrees, home confidence, ticks/rev); `LIMITS=` (switches, driver diagnostics, faults, E-STOP and its source, override seconds left, alignment); `JOB=` (running and last job with result); `SEQ=` (chain, random, light, inputs, flash) |
 | `#PSTATUS` | version and build, uptime, serial settings and dropped lines, the I2C expander, WiFi, free memory (`MEM=`), mesh |
 | `#PCAL` | the lifter calibration: `CAL=` (travel, minimum powers, profile), `CALUP`/`CALDOWN` (speed and coast per 5 % power step), `CALREST`, `CALBRAKE` |
-| `#PCONFIG` | every setting as a `#P<KEY>=<value>` line, then `#PSSID=`, `#PMESHMAC=`, which passwords are set, and the stored sequences. Paste it back to restore a board. A ticks/rev that was never confidently measured is written as `#PROTARYTPR=0`, so a restore measures it again |
+| `#PCONFIG` | every setting as a `#P<KEY>=<value>` line, then `#PSSID=`, `#PMESHMAC=`, `#PMESHNAME=`, which passwords are set, and the stored sequences. Paste it back to restore a board. A ticks/rev that was never confidently measured is written as `#PROTARYTPR=0`, so a restore measures it again |
 | `#P<KEY>` | one setting with its help text, e.g. `#PSAFESPIN` |
 | `#PHELP` | the command list and every setting key |
 | `#PV3` | the v3 settings left in flash, and whether the one-time import has run |
@@ -282,7 +282,7 @@ import may take over some of your v3 numbers.
 | `THEME` | 0/1 | 0 | web page: 0 light, 1 dark | |
 | `RANDOMLIGHT` | 0-8 | 0 | light kit in random mode: 0 leave it alone, 1-7 that mode, 8 a new one each action; off when random mode ends | |
 | `COMMISSIONED` | 0-2 | 0 | 0 locked, 1 bench unlock, 2 commissioned | |
-| `MESHQTY` | 0-19 | 0 | how many WCBs | restart |
+| `MESHQTY` | 0-19 | 0 | how many WCBs. The boards find each other, so one above this number works too and is listed; one up to it stays listed when it goes quiet | restart |
 | `MESHID` | 0-19 | 0 | this board's mesh ID, 1-19, used by no other board | restart |
 | `MESHCHAN` | 1-11 | 1 | the WCBs' WiFi channel. The board changes it itself when the mesh moves (WCB 7.1+) | restart |
 | `MESHCRC` | 0/1 | 1 | match the WCBs' checksum setting | restart |
@@ -298,6 +298,7 @@ Text settings take `=` and the text: `#PSSID=My Network`. `#PSSID=` clears it.
 | `APPASS` | 8-32 characters (shorter or longer is refused, nothing changed) | `Astromech` | the board's own access point password (secret) | restart |
 | `MESHMAC` | two hex octets, e.g. `3C:4E` | empty | the WCBs' MAC octets 2 and 3 | restart |
 | `MESHPASS` | up to 39 characters | empty | the WCBs' mesh password (secret) | restart |
+| `MESHNAME` | up to 24 characters (an accented one counts as 2), without `" \ , [ ] < > \|` | empty | this board's name on the mesh; empty = Uppity Spinner (from 4.0.0-beta.7) | restart |
 
 **Passwords.** `PASS`, `APPASS` and `MESHPASS` are never printed: `#P<KEY>` and `#PCONFIG` say only
 whether they are set, so a pasted `#PCONFIG` does not restore them. Set them on the web page
@@ -341,7 +342,12 @@ Off by default. To join, set `#PMESHMAC`, `#PMESHPASS` (on the page), `#PMESHQTY
 `#PMESHCHAN` and `#PMESHCRC` from a WCB's `?BACKUP` listing, then `#PMESH1` and `#PRESTART`. With
 the mesh on, the board's access point moves to the mesh channel and the home network is not
 joined: the page is then at `http://uppity.local` (or `http://192.168.4.1`) on the board's own WiFi. Until every value is set
-the mesh does not start and `#PSTATUS` says what is missing.
+the mesh does not start and `#PSTATUS` says what is missing. With the mesh on, `#PSTATUS` has one
+`MESHBOARD=` line for each board heard, with its name and firmware (from 4.0.0-beta.7).
+
+The board announces itself to the WCBs (WDP) with its name, its firmware, and the tags `dome.periscope &PERI`.
+The tags stay the same when it is renamed, so they are what to look for when finding a periscope on the mesh.
+It takes `:P…` lines sent to its mesh number (`;W12:PP100` for board 12).
 
 ### 8.1 What the board answers
 
@@ -356,19 +362,25 @@ the mesh does not start and `#PSTATUS` says what is missing.
 | `&HELLO` | | `&PERI,HELLO,<fw>,<proto>` |
 | anything else | nothing | none |
 
+The answers go to the controller, whichever board asked.
+
 One mesh message is one line. A message longer than 207 characters, or with a line break or other
 control character inside, is dropped whole (an E-STOP pattern in it still latches).
 
 ### 8.2 What the board sends
 
+Everything goes to the controller only (mesh slot 20: Sabé), and only while it is on the mesh. Until
+4.0.0-beta.6 all but the position went to everyone, and WCBs write such text out of their serial ports,
+so every device in the droid received each heartbeat. With no controller nothing is sent.
+
 | Line | Sent | Fields |
 |---|---|---|
-| `&PERI,HB,<fw>,<uptimeS>,<state>,<height%>,<rotDeg>,<homed>` | to everyone every `#PMESHHB` seconds (10 by default) | firmware version, seconds since boot, state, height 0-100, angle 0-359, homed 1/0 |
-| `&PERI,POS,<height%>,<rotDeg>` | to the controller (mesh slot 20, Sabé) when either changes, at most once a second | as above |
-| `&PERI,STATE,<state>` | to everyone when the state changes | |
-| `&PERI,FAULT,<name>` | to the controller, acknowledged; to everyone if the controller is not there | the new fault |
-| `&PERI,ACK,<verb>` | to everyone, for `&ESTOP`, `&ESTOP,RESET`, `&DISABLE`, `&STATUS` | `ESTOP`, `ESTOP.RESET`, `DISABLE`, `STATUS` |
-| `&PERI,HELLO,<fw>,<proto>` | to everyone, in answer to `&HELLO` | firmware version, protocol 1 |
+| `&PERI,HB,<fw>,<uptimeS>,<state>,<height%>,<rotDeg>,<homed>` | every `#PMESHHB` seconds (10 by default), and within a second of the controller appearing | firmware version, seconds since boot, state, height 0-100, angle 0-359, homed 1/0 |
+| `&PERI,POS,<height%>,<rotDeg>` | when either changes, at most once a second | as above |
+| `&PERI,STATE,<state>` | when the state changes | |
+| `&PERI,FAULT,<name>` | acknowledged; kept until the controller is there, if the fault still stands | the new fault |
+| `&PERI,ACK,<verb>` | for `&ESTOP`, `&ESTOP,RESET`, `&DISABLE`, `&STATUS` | `ESTOP`, `ESTOP.RESET`, `DISABLE`, `STATUS` |
+| `&PERI,HELLO,<fw>,<proto>` | in answer to `&HELLO` | firmware version, protocol 1 |
 
 - `<state>` is `LOCKED`, `IDLE`, `MOVING`, `ESTOP` or `FAULT`.
 - An unknown height or angle is `-1`. `<homed>` is 1 when the head is within 10 degrees of home (or

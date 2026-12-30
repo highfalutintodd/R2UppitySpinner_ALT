@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0-beta.7 — 2026-12-30 (pre-release for testers)
+## 4.0.0-beta.7 — not released yet
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Nothing changes how the periscope moves.
 
@@ -8,6 +8,24 @@ Settings are kept: update from the page (Setup → Firmware). No re-commissionin
 - **A show can be timed in seconds:** `:PMG,90S` (also `:PMM`, `:PMA`), and 30 s and 1 min on the page. A number
   without the `S` is still minutes. The limit is when the show starts to wrap up: the action under way finishes,
   then the periscope is stowed, so a very short show runs past its time.
+- **Setup → WCB Mesh lists every board on the mesh**, with its name and firmware, whatever the number of WCBs is
+  set to. `#PSTATUS` has them too, one `MESHBOARD=` line each. A WCB with WDP switched off sends no name; it is listed
+  all the same, and the page says why.
+- **A name for this board on the mesh:** Setup → WCB Mesh, or `#PMESHNAME=`. Left empty it is "Uppity Spinner".
+- **Its announcement carries the shared tag `dome.periscope`**, whatever its name, so a WCB can find it.
+- **Two ways to end a show**, in a box of their own on the Operate page: **Stop Show** stops the periscope
+  where it is, **Stop & Stow** also brings the head home and lowers the mast.
+- **Show** next to every password box shows what you are typing. A saved password is still never shown.
+
+**Fixed**
+- **The mesh heartbeat no longer comes out of the WCBs' serial ports.** `&PERI` lines went to every board, and a
+  WCB passes such text on to all its serial devices, every 10 seconds. They now go only to the controller
+  (board 20), and only while it is on the mesh. The lines themselves are unchanged.
+- **Boards that were there showed as missing** after the number of WCBs was changed: the page used the new number
+  before the restart that makes it count. This board also counted itself as a missing WCB when its own number was
+  within that number.
+- **Looking for the mesh on other channels** (two minutes without hearing anyone) now counts every board heard, not
+  only the WCBs within the set number and the controller.
 
 ## 4.0.0-beta.6 — 2026-12-30 (pre-release for testers)
 

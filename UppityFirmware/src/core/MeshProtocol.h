@@ -12,12 +12,16 @@
 // what an inbound message is, which "#P" lines the mesh may run, the "&PERI,..." lines it sends,
 // and when it sends them. Mesh.cpp only moves bytes between the radio and these functions.
 //
-//   &PERI,HB,<fw>,<uptimeS>,<state>,<height%>,<rotDeg>,<homed>  broadcast every hbPeriodS (10 s default)
-//   &PERI,POS,<height%>,<rotDeg>                                 to Sabé (special peer 20) on change, <= 1 Hz
-//   &PERI,STATE,<state>                                          broadcast on a transition
-//   &PERI,FAULT,<name>                                           to Sabé, ensured; broadcast if that fails
-//   &PERI,ACK,<verb> / &PERI,NAK,<verb>,<reason>                 broadcast, only for the verbs below
-//   &PERI,HELLO,<fw>,<proto>                                     broadcast, the answer to &HELLO
+//   &PERI,HB,<fw>,<uptimeS>,<state>,<height%>,<rotDeg>,<homed>  every hbPeriodS (10 s default)
+//   &PERI,POS,<height%>,<rotDeg>                                 on change, <= 1 Hz
+//   &PERI,STATE,<state>                                          on a transition
+//   &PERI,FAULT,<name>                                           a new fault, ensured
+//   &PERI,ACK,<verb> / &PERI,NAK,<verb>,<reason>                 only for the verbs below
+//   &PERI,HELLO,<fw>,<proto>                                     the answer to &HELLO
+//
+// All of it goes to the controller (special peer 20: Sabé) and to nobody else, and only while it is
+// on the air. Never broadcast: a WCB writes any broadcast text that is not JSON out of every one of
+// its serial ports, so each heartbeat reached every device in the droid (Greg Hulette, 2026-12-30).
 //
 // Unknown height or angle is -1. <homed> is 1 when the head is at home (lined up for the dome).
 // Inbound: ":P"/"#P" lines (the dispatcher decides whose), &ESTOP, &ESTOP,RESET, &DISABLE,
@@ -27,8 +31,15 @@ namespace uppity {
 
 constexpr int    kMeshProto = 1;
 constexpr size_t kMeshPacketMax = 187;   // one ESP-NOW packet with the checksum on; broadcasts never fragment
+// What this board says about itself on the mesh (WDP). The name is also the device type in Greg Hulette's
+// shared list, which his tools match on, so it is the default; a builder's own name replaces it there.
+// The tag stays whatever the name is ("dome.periscope" is from the same list), so a WCB can still tell
+// what this is and send it ":P" lines by its mesh number.
+constexpr const char* kMeshDeviceName = "Uppity Spinner";
+constexpr const char* kMeshDeviceTags = "dome.periscope &PERI";
 constexpr uint8_t kMeshControllerId = 20;   // the special peer: Sabé on Todd's droid
 constexpr Ms     kMeshPosMinMs = 1000;
+constexpr Ms     kMeshRetryMs = 1000;    // a heartbeat or fault that could not go (no controller yet) is tried again this often
 constexpr Ms     kMeshFirstHbMs = 3000;  // after begin(): the library's own boot announces go first
 
 enum class MeshMsg : uint8_t { Foreign = 0, Line, Estop, EstopReset, Disable, Status, Hello, StopAll };
@@ -173,44 +184,49 @@ class MeshReporter {
   public:
     struct Out {
         virtual ~Out() = default;
-        virtual bool broadcast(const char* text) = 0;
-        virtual bool toController(const char* text, bool ensured) = 0;   // false: not sent (no controller, or it failed)
+        virtual bool toController(const char* text, bool ensured) = 0;   // false: not sent (no controller on the air, or it failed)
     };
     void start(Ms now, uint16_t hbPeriodS) {
         periodMs_ = static_cast<Ms>(hbPeriodS < 5 ? 5 : hbPeriodS > 300 ? 300 : hbPeriodS) * 1000;
-        nextHb_ = now + kMeshFirstHbMs; started_ = true; havePos_ = false; haveState_ = false; lastFaults_ = 0; lastPosMs_ = now;
+        nextHb_ = now + kMeshFirstHbMs; started_ = true; havePos_ = false; haveState_ = false; toldFaults_ = 0; lastPosMs_ = now; faultTryMs_ = now - kMeshRetryMs;
     }
     void tick(const Snapshot& s, Ms now, uint32_t uptimeS, const char* fw, Out& out) {
         if (!started_) return;
         PeriStatus p = periStatus(s);
         char b[kMeshPacketMax + 1];
         if (static_cast<int32_t>(now - nextHb_) >= 0) {
-            if (formatMeshHb(b, sizeof b, fw, uptimeS, p) > 0) { out.broadcast(b); ++hbSent_; lastHbMs_ = now; }
-            nextHb_ = now + periodMs_;
+            // with nobody to tell it stays due, so a controller that comes up hears one within a second
+            bool sent = sendHb(b, sizeof b, fw, uptimeS, p, now, out);
+            nextHb_ = now + (sent ? periodMs_ : kMeshRetryMs);
         }
         if (!haveState_ || std::strcmp(p.state, lastState_) != 0) {
             // the first state is in the first heartbeat; transitions after that get their own line
-            if (haveState_ && formatMeshState(b, sizeof b, p) > 0) out.broadcast(b);
+            if (haveState_ && formatMeshState(b, sizeof b, p) > 0) out.toController(b, false);
             std::snprintf(lastState_, sizeof lastState_, "%s", p.state); haveState_ = true;
         }
         if ((!havePos_ || p.heightPct != lastH_ || p.rotDeg != lastR_) && elapsed(now, lastPosMs_) >= kMeshPosMinMs) {
             if (formatMeshPos(b, sizeof b, p) > 0) out.toController(b, false);
             lastH_ = p.heightPct; lastR_ = p.rotDeg; havePos_ = true; lastPosMs_ = now;
         }
-        uint32_t fresh = p.faults & ~lastFaults_;
-        for (uint32_t bit = 1; fresh && bit; bit <<= 1) {
-            if (!(fresh & bit)) continue;
-            fresh &= ~bit;
-            if (formatMeshFault(b, sizeof b, bit) > 0 && !out.toController(b, true)) out.broadcast(b);   // ensured to Sabé, else everyone
+        // a fault is told once; one that could not go is kept, and told when the controller is back if it still stands
+        toldFaults_ &= p.faults;
+        uint32_t fresh = p.faults & ~toldFaults_;
+        if (fresh && elapsed(now, faultTryMs_) >= kMeshRetryMs) {
+            bool all = true;
+            for (uint32_t bit = 1; fresh && bit; bit <<= 1) {
+                if (!(fresh & bit)) continue;
+                fresh &= ~bit;
+                if (formatMeshFault(b, sizeof b, bit) > 0 && out.toController(b, true)) toldFaults_ |= bit; else all = false;
+            }
+            if (!all) faultTryMs_ = now;
         }
-        lastFaults_ = p.faults;
     }
     // &STATUS: everything now (heartbeat, state, position), then the schedule goes on.
     void burst(const Snapshot& s, Ms now, uint32_t uptimeS, const char* fw, Out& out) {
         PeriStatus p = periStatus(s);
         char b[kMeshPacketMax + 1];
-        if (formatMeshHb(b, sizeof b, fw, uptimeS, p) > 0) { out.broadcast(b); ++hbSent_; lastHbMs_ = now; }
-        if (formatMeshState(b, sizeof b, p) > 0) out.broadcast(b);
+        sendHb(b, sizeof b, fw, uptimeS, p, now, out);
+        if (formatMeshState(b, sizeof b, p) > 0) out.toController(b, false);
         if (formatMeshPos(b, sizeof b, p) > 0) out.toController(b, false);
         lastH_ = p.heightPct; lastR_ = p.rotDeg; havePos_ = true; lastPosMs_ = now;
         std::snprintf(lastState_, sizeof lastState_, "%s", p.state); haveState_ = true;
@@ -218,18 +234,22 @@ class MeshReporter {
     uint32_t heartbeatsSent() const { return hbSent_; }
     Ms lastHeartbeatMs() const { return lastHbMs_; }
   private:
-    Ms periodMs_ = 10000, nextHb_ = 0, lastPosMs_ = 0, lastHbMs_ = 0;
+    bool sendHb(char* b, size_t n, const char* fw, uint32_t uptimeS, const PeriStatus& p, Ms now, Out& out) {
+        if (formatMeshHb(b, n, fw, uptimeS, p) <= 0 || !out.toController(b, false)) return false;
+        ++hbSent_; lastHbMs_ = now;
+        return true;
+    }
+    Ms periodMs_ = 10000, nextHb_ = 0, lastPosMs_ = 0, lastHbMs_ = 0, faultTryMs_ = 0;
     bool started_ = false, havePos_ = false, haveState_ = false;
     int lastH_ = -2, lastR_ = -2;
     char lastState_[12] = {};
-    uint32_t lastFaults_ = 0, hbSent_ = 0;
+    uint32_t toldFaults_ = 0, hbSent_ = 0;
 };
 
-// Broadcasts are not acknowledged on the air: the three lines of a &STATUS answer, sent in the same
-// millisecond, reached a WCB on 7.0.1 as two (bench 2026-10-24, the middle one lost). The board's
-// own broadcasts leave in order and at least kMeshTxGapMs apart; a full queue drops the newest
-// (telemetry: the next heartbeat or state line supersedes it). Unicasts to Sabé are acknowledged
-// and retried by the radio, so they do not wait here.
+// The three lines of a &STATUS answer, sent in the same millisecond, reached a WCB on 7.0.1 as two
+// (bench 2026-10-24, the middle one lost). The board's own lines leave in order and at least
+// kMeshTxGapMs apart; a full queue drops the newest (telemetry: the next heartbeat or state line
+// supersedes it). Faults are ensured (acknowledged and retried), so they do not wait here.
 constexpr Ms kMeshTxGapMs = 40;
 class MeshTxPacer {
   public:
@@ -299,5 +319,37 @@ class MeshStrayWatch {
   private:
     bool started_ = false; Ms since_ = 0; int n_ = 0;
 };
+
+// The boards on the mesh, as the page and "#PSTATUS" list them. The boards find each other from their
+// adverts (one a minute), so the WCB quantity only says which ones are followed by heartbeat ("tracked":
+// 1..quantity and the controller). Any other board is known from its adverts alone and leaves the
+// library's table after three quiet minutes.
+struct MeshBoardFacts {
+    uint8_t id = 0, self = 0, qty = 0;       // self and qty as the mesh was started, not as since edited
+    bool heartbeat = false;                  // tracked boards only: heartbeats arrive
+    bool advertised = false;                 // in the library's neighbour table
+    bool heard = false;                      // any frame from it lately: a WCB with WDP off sends no advert
+};
+inline bool meshBoardTracked(const MeshBoardFacts& f) { return f.id <= f.qty || f.id == kMeshControllerId; }
+// This board itself is never listed; a WCB of the quantity always is, so a missing one shows.
+inline bool meshBoardListed(const MeshBoardFacts& f) {
+    if (f.id == 0 || f.id == f.self) return false;
+    return f.id <= f.qty || f.heartbeat || f.advertised || f.heard;
+}
+inline bool meshBoardOnline(const MeshBoardFacts& f) { return meshBoardTracked(f) ? f.heartbeat : f.advertised || f.heard; }
+// For MeshStrayWatch: heartbeats answer for the tracked boards, a recent advert for the others.
+inline bool meshBoardInEarshot(const MeshBoardFacts& f, Ms sinceAdvert) {
+    if (f.id == 0 || f.id == f.self) return false;
+    return meshBoardTracked(f) ? f.heartbeat : f.advertised && sinceAdvert < 90000;
+}
+// A name another board sent, safe for one log line and bounded in JSON (nothing in it needs escaping).
+inline void meshCleanName(const char* in, char* out, size_t cap) {
+    size_t n = 0;
+    for (; in && *in && n + 1 < cap; ++in) {
+        unsigned char c = static_cast<unsigned char>(*in);
+        out[n++] = c < 0x20 || c == 0x7f ? ' ' : c == '"' || c == '\\' ? '\'' : static_cast<char>(c);
+    }
+    if (cap) out[n] = '\0';
+}
 
 } // namespace uppity

@@ -20,7 +20,8 @@ namespace uppity { class Net; }
 //     copies the line into a queue. Everything else happens in loop().
 //   * loop(): ":P"/"#P" lines go to the dispatcher as ReqSource::Mesh (unattended: never the rescue
 //     override or the commissioning unlock; #P limited by meshMayRunConfig()); the "&" verbs are
-//     answered; the MeshReporter sends the "&PERI,..." heartbeat, position, state and faults.
+//     answered; the MeshReporter sends the "&PERI,..." heartbeat, position, state and faults to the
+//     controller only (a WCB writes broadcast text out of all its serial ports).
 //   * WCB_Client's own auto-join is off, so the library never writes flash (hard rule 5); the WCBs
 //     still learn this board from its discovery adverts (setIdentity), which is what makes an id
 //     above their quantity reachable.
@@ -42,7 +43,6 @@ class Mesh final : public MeshReporter::Out, public Console::MeshStatus {
     void writeJson(JsonWriter& j) override;
     void moveMesh(uint8_t channel) override;      // "#PMESHMOVE<ch>"
     // MeshReporter::Out
-    bool broadcast(const char* text) override;
     bool toController(const char* text, bool ensured) override;
 
   private:
@@ -52,15 +52,17 @@ class Mesh final : public MeshReporter::Out, public Console::MeshStatus {
     static void onTxStall(uint8_t level, uint32_t stalledMs);   // loop(), from update()
     void serviceChannel(Ms now, bool motorsIdle);
     void handle(const char* text, uint8_t sender, Ms now);
-    void reply(const char* text);
     void sendPaced(Ms now);
+    MeshBoardFacts facts(uint8_t id) const;
+    bool hearsAnyone() const;
 
     Deps d_;
     WCB_Client* client_ = nullptr;
     MeshReporter reporter_;
     MeshChannelMover mover_;
     MeshStrayWatch stray_;
-    MeshTxPacer txPacer_;                         // the board's own broadcasts, in order and spaced
+    MeshTxPacer txPacer_;                         // the board's own lines, in order and spaced
+    uint8_t id_ = 0, qty_ = 0;                     // as the mesh was started: a change waits for a restart
     bool failed_ = false;                         // WCB_Client::begin failed at boot
     std::atomic<uint32_t> rx_{0}, estops_{0}, online_{0}, dropped_{0};
     std::atomic<uint32_t> lastRxMs_{0};

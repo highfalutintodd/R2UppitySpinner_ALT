@@ -20,10 +20,9 @@ struct Sink final : TextSink {
 };
 
 struct Radio final : MeshReporter::Out {
-    std::vector<std::string> bcast, ctrl;
+    std::vector<std::string> ctrl;
     std::vector<bool> ensured;
     bool controllerUp = true;
-    bool broadcast(const char* t) override { bcast.push_back(t); return true; }
     bool toController(const char* t, bool e) override { if (!controllerUp) return false; ctrl.push_back(t); ensured.push_back(e); return true; }
     int count(const std::vector<std::string>& v, const char* n) const { int k = 0; for (auto& l : v) if (l.find(n) != std::string::npos) ++k; return k; }
 };
@@ -148,20 +147,21 @@ TEST(mesh_reporter_heartbeat_position_state_and_faults) {
     Snapshot s = snapAt(0, 0);
     Ms t = 0;
     auto run = [&](Ms until, const Snapshot& snap) { for (; t <= until; t += 10) r.tick(snap, t, t / 1000, "4.0.0", radio); };
-    run(2900, s); CHECK_EQ(radio.count(radio.bcast, "&PERI,HB"), 0);       // the library's own boot announces go first
-    run(3100, s); CHECK_EQ(radio.count(radio.bcast, "&PERI,HB"), 1);
-    run(12900, s); CHECK_EQ(radio.count(radio.bcast, "&PERI,HB"), 1);
-    run(13100, s); CHECK_EQ(radio.count(radio.bcast, "&PERI,HB"), 2);      // every 10 s
+    run(2900, s); CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB"), 0);       // the library's own boot announces go first
+    run(3100, s); CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB"), 1);
+    run(12900, s); CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB"), 1);
+    run(13100, s); CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB"), 2);      // every 10 s
     CHECK_EQ(radio.count(radio.ctrl, "&PERI,POS"), 1);                      // the first position, once
     // a 3 s rise: positions to Sabé at most once a second, unacknowledged
     for (int i = 0; i < 300; ++i) { Snapshot m = snapAt(i / 3, 0, MotionState::Moving); r.tick(m, t, t / 1000, "4.0.0", radio); t += 10; }
     int pos = radio.count(radio.ctrl, "&PERI,POS");
     CHECK(pos >= 3 && pos <= 5);
     for (bool e : radio.ensured) if (e) CHECK(false);
-    CHECK_EQ(radio.count(radio.bcast, "&PERI,STATE,MOVING"), 1);           // a transition, once
-    run(t + 2000, snapAt(100, 0)); CHECK_EQ(radio.count(radio.bcast, "&PERI,STATE,IDLE"), 1);
-    size_t before = radio.ctrl.size(); run(t + 5000, snapAt(100, 0)); CHECK_EQ(radio.ctrl.size(), before);   // nothing changes: nothing sent
-    // a fault: ensured to Sabé; with Sabé away, broadcast instead
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,STATE,MOVING"), 1);           // a transition, once
+    run(t + 2000, snapAt(100, 0)); CHECK_EQ(radio.count(radio.ctrl, "&PERI,STATE,IDLE"), 1);
+    int still = radio.count(radio.ctrl, "&PERI,POS") + radio.count(radio.ctrl, "&PERI,STATE"); run(t + 5000, snapAt(100, 0));
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,POS") + radio.count(radio.ctrl, "&PERI,STATE"), still);   // nothing changes: only heartbeats
+    // a fault: ensured to Sabé; with Sabé away it waits for it
     Snapshot f = snapAt(100, 0); f.faults = F_LifterStall;
     r.tick(f, t, t / 1000, "4.0.0", radio); t += 10;
     CHECK_EQ(radio.count(radio.ctrl, "&PERI,FAULT,LIFTER_STALL"), 1); CHECK(radio.ensured.back());
@@ -169,15 +169,31 @@ TEST(mesh_reporter_heartbeat_position_state_and_faults) {
     CHECK_EQ(radio.count(radio.ctrl, "&PERI,FAULT"), 1);                    // once per new fault
     radio.controllerUp = false;
     f.faults |= F_HomeSwitchStuck; r.tick(f, t, t / 1000, "4.0.0", radio); t += 10;
-    CHECK_EQ(radio.count(radio.bcast, "&PERI,FAULT,HOME_SWITCH_STUCK"), 1);
-    for (auto& l : radio.bcast) CHECK(l.size() <= kMeshPacketMax);
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,FAULT,HOME_SWITCH_STUCK"), 0);
+    run(t + 3000, f); radio.controllerUp = true; run(t + 1100, f);
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,FAULT,HOME_SWITCH_STUCK"), 1); CHECK_EQ(radio.count(radio.ctrl, "&PERI,FAULT,LIFTER_STALL"), 1);
+    run(t + 3000, f); CHECK_EQ(radio.count(radio.ctrl, "&PERI,FAULT,HOME_SWITCH_STUCK"), 1);
+    for (auto& l : radio.ctrl) CHECK(l.size() <= kMeshPacketMax);
+}
+
+// With no controller nothing leaves the board (a broadcast comes out of every WCB's serial ports, Greg
+// 2026-12-30); the heartbeat stays due, so a controller that comes up knows this board within a second.
+TEST(mesh_heartbeat_waits_for_the_controller) {
+    MeshReporter r; Radio radio; radio.controllerUp = false;
+    r.start(0, 300);
+    Ms t = 0;
+    auto run = [&](Ms until) { for (; t <= until; t += 10) r.tick(snapAt(0, 0), t, t / 1000, "4.0.0", radio); };
+    run(20000); CHECK(radio.ctrl.empty()); CHECK_EQ(r.heartbeatsSent(), 0u);
+    radio.controllerUp = true; run(21100);
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB"), 1); CHECK_EQ(r.heartbeatsSent(), 1u);
+    run(60000); CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB"), 1);            // then the period, not the retry
 }
 
 TEST(mesh_status_request_sends_everything_now) {
     MeshReporter r; Radio radio; r.start(0, 300);
     r.burst(snapAt(42, 180), 500, 0, "4.0.0", radio);
-    CHECK_EQ(radio.count(radio.bcast, "&PERI,HB,4.0.0,0,IDLE,42,180,0"), 1);
-    CHECK_EQ(radio.count(radio.bcast, "&PERI,STATE,IDLE"), 1);
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,HB,4.0.0,0,IDLE,42,180,0"), 1);
+    CHECK_EQ(radio.count(radio.ctrl, "&PERI,STATE,IDLE"), 1);
     CHECK_EQ(radio.count(radio.ctrl, "&PERI,POS,42,180"), 1);
 }
 
@@ -195,6 +211,23 @@ TEST(mesh_settings_append_off_by_default_and_migrate_from_schema_4) {
     CHECK_EQ(m.meshEnabled, 0); CHECK_EQ(m.meshHbS, 10); CHECK_EQ(m.meshChannel, 1); CHECK_EQ(m.meshCrc, 1); CHECK_EQ(m.meshPass[0], '\0');
     Settings w; w.meshHbS = 2; w.meshId = 20; w.meshQty = 40; w.meshChannel = 14; w.meshEnabled = 7; sanitize(w);
     CHECK_EQ(w.meshHbS, 10); CHECK_EQ(w.meshId, 0); CHECK_EQ(w.meshQty, 0); CHECK_EQ(w.meshChannel, 1); CHECK_EQ(w.meshEnabled, 1);
+}
+
+TEST(mesh_name_setting_and_its_migration) {
+    static_assert(offsetof(Settings, meshName) == 288, "appended after the schema 5/6 block");
+    Settings old; old.schema = 6; old.safeSpinTicks = 886; old.homeOffsetTicks = -7; old.softHome = 1; old.meshEnabled = 1; old.meshId = 5;
+    std::snprintf(old.meshPass, sizeof old.meshPass, "not-a-real-one");
+    uint8_t blob[288]; std::memcpy(blob, &old, sizeof blob);           // what a beta.6 board has in flash
+    Settings m; CHECK_EQ(migrateSettings(m, blob, sizeof blob), 6);
+    CHECK_EQ(m.schema, 7); CHECK_EQ(m.safeSpinTicks, 886); CHECK_EQ(m.homeOffsetTicks, -7); CHECK_EQ(m.softHome, 1); CHECK_EQ(m.meshId, 5);
+    CHECK(std::string(m.meshPass) == "not-a-real-one"); CHECK_EQ(m.meshName[0], '\0');
+    const StringKey* k = findStringKey("MESHNAME", 8); CHECK(k && !k->secret); if (!k) return;
+    for (const char* good : { "", "Peri 2", "2nd scope", "Sab\xc3\xa9's scope", "123456789012345678901234" }) CHECK(acceptStringValue(*k, good));
+    for (const char* bad : { "1234567890123456789012345", "a,b", "a\"b", "a\\b", "[x]", "<b>", "a\nb" }) CHECK(!acceptStringValue(*k, bad));
+    Command c = cmdOf("#PMESHNAME=2nd scope"); CHECK(c.verb == Verb::Set); CHECK(std::string(c.key) == "MESHNAME"); CHECK(c.text && std::string(c.text) == "2nd scope");
+    c = cmdOf("#PMESHNAME="); CHECK(std::string(c.key) == "MESHNAME"); CHECK(c.text && c.text[0] == '\0');
+    CHECK(!meshMayRunConfig(c.verb));                                    // never from the mesh
+    CHECK(std::strlen(kMeshDeviceName) <= 24); CHECK(std::strlen(kMeshDeviceTags) <= 48);   // WCB_Client's fields
 }
 
 TEST(mesh_mac_octets_read_as_the_wcbs_show_them) {
@@ -346,24 +379,26 @@ TEST(mesh_channel_is_the_librarys_1_to_11) {
 // ---------------------------------------------------------------- bench 2026-10-24 (WCBs on 7.0.1)
 
 // The &STATUS answer (heartbeat, state, acknowledgement) left in one millisecond and WCB1 printed two of
-// the three: broadcasts are not acknowledged on the air. The board's own broadcasts now leave in order,
+// the three. The board's own lines now leave in order,
 // kMeshTxGapMs apart; a lone line still goes at once.
-TEST(mesh_broadcasts_leave_in_order_and_spaced) {
+TEST(mesh_lines_leave_in_order_and_spaced) {
     MeshTxPacer p; std::vector<std::pair<Ms, std::string>> sent;
     auto send = [&](Ms now) { p.service(now, [&](const char* t) { sent.emplace_back(now, t); }); };
     MeshReporter r; Radio burst; r.start(0, 300);
     r.burst(snapAt(100, 0), 500, 0, "4.0.0", burst);
-    for (auto& l : burst.bcast) CHECK(p.push(l.c_str()));
+    for (auto& l : burst.ctrl) CHECK(p.push(l.c_str()));
     char ack[kMeshPacketMax + 1]; CHECK(formatMeshAck(ack, sizeof ack, MeshMsg::Status) > 0); CHECK(p.push(ack));
     for (Ms t = 500; t < 700; ++t) send(t);
-    CHECK_EQ(sent.size(), static_cast<size_t>(3));
-    if (sent.size() == 3) {
+    CHECK_EQ(sent.size(), static_cast<size_t>(4));
+    if (sent.size() == 4) {
         CHECK(sent[0].second.find("&PERI,HB,") == 0);
         CHECK(sent[1].second == "&PERI,STATE,IDLE");
-        CHECK(sent[2].second == "&PERI,ACK,STATUS");
+        CHECK(sent[2].second == "&PERI,POS,100,0");
+        CHECK(sent[3].second == "&PERI,ACK,STATUS");
         CHECK_EQ(sent[0].first, 500u);
         CHECK(sent[1].first - sent[0].first >= kMeshTxGapMs);
         CHECK(sent[2].first - sent[1].first >= kMeshTxGapMs);
+        CHECK(sent[3].first - sent[2].first >= kMeshTxGapMs);
     }
     sent.clear();                                                            // later, a lone heartbeat is not held back
     CHECK(p.push("&PERI,HB,4.0.0,10,IDLE,100,0,1")); send(10500);
@@ -404,6 +439,45 @@ TEST(mesh_looks_elsewhere_only_when_it_hears_nobody_and_nothing_moves) {
     looks = 0; for (Ms t = t0 + 200000; t < t0 + 200000 + 7200000; t += 1000) looks += w.tick(t, false, true);
     CHECK(looks >= 4); CHECK(looks <= 6);                 // then rarely: 5, 15, 30, 30... minutes
     CHECK(!w.tick(t0 + 9000000, true, true)); CHECK(!w.tick(t0 + 9060000, false, true));   // heard again: the wait starts over
+}
+
+TEST(mesh_lists_every_board_it_hears_whatever_the_quantity) {
+    auto f = [](int id, bool hb, bool adv, int qty, int self = 12) { MeshBoardFacts b; b.id = uint8_t(id); b.self = uint8_t(self); b.qty = uint8_t(qty); b.heartbeat = hb; b.advertised = adv; return b; };
+    // Greg's droid (2026-12-30): quantity 1, WCBs 1-3 and controller 20 on the air, this board 12
+    for (int id : { 1, 20 }) { CHECK(meshBoardListed(f(id, true, true, 1))); CHECK(meshBoardOnline(f(id, true, true, 1))); }
+    for (int id : { 2, 3 }) { CHECK(meshBoardListed(f(id, false, true, 1))); CHECK(meshBoardOnline(f(id, false, true, 1))); }   // no heartbeats above the quantity
+    CHECK(!meshBoardListed(f(4, false, false, 1)));
+    // quantity 4: the fourth is really missing and says so; heartbeats decide for the ones they follow
+    CHECK(meshBoardListed(f(4, false, false, 4))); CHECK(!meshBoardOnline(f(4, false, false, 4)));
+    CHECK(!meshBoardOnline(f(2, false, true, 4)));
+    // never this board, even within the quantity; no controller, no row
+    CHECK(!meshBoardListed(f(3, true, true, 4, 3))); CHECK(!meshBoardListed(f(20, false, false, 4)));
+}
+
+TEST(mesh_lists_a_board_that_sends_no_advert) {
+    // Todd's WCB3, 2026-12-30: WDP off on it, so heartbeats but no advert; with the quantity at 1 it vanished
+    MeshBoardFacts b; b.id = 3; b.self = 5; b.qty = 1; b.heard = true;
+    CHECK(meshBoardListed(b)); CHECK(meshBoardOnline(b));
+    b.heard = false; CHECK(!meshBoardListed(b));
+    // within the quantity the heartbeats still decide, and the search for a lost mesh is not held up by it
+    b.qty = 3; b.heard = true; CHECK(meshBoardListed(b)); CHECK(!meshBoardOnline(b));
+    b.qty = 1; CHECK(!meshBoardInEarshot(b, 0));
+}
+
+TEST(mesh_hears_boards_above_the_quantity) {
+    MeshBoardFacts b; b.id = 2; b.self = 12; b.qty = 1; b.advertised = true;
+    CHECK(meshBoardInEarshot(b, 61000)); CHECK(!meshBoardInEarshot(b, 90000));   // one advert a minute
+    b.id = 1; CHECK(!meshBoardInEarshot(b, 1000));                                // a tracked one goes by its heartbeats
+    b.heartbeat = true; CHECK(meshBoardInEarshot(b, 170000));
+    b.id = 12; CHECK(!meshBoardInEarshot(b, 0));
+}
+
+TEST(mesh_names_from_other_boards_are_cleaned) {
+    char o[25]; meshCleanName("Dome", o, sizeof o); CHECK(std::string(o) == "Dome");
+    meshCleanName("a\"b\\c\nd\x7f", o, sizeof o); CHECK(std::string(o) == "a'b'c d ");
+    meshCleanName("Sab\xc3\xa9", o, sizeof o); CHECK(std::string(o) == "Sab\xc3\xa9");
+    meshCleanName("0123456789012345678901234567890", o, sizeof o); CHECK_EQ(std::strlen(o), 24u);
+    meshCleanName(nullptr, o, sizeof o); CHECK(o[0] == '\0');
 }
 
 TEST(mesh_move_command_parses_and_the_mesh_may_not_send_it) {

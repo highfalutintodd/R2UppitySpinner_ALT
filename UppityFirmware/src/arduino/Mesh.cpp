@@ -26,12 +26,13 @@ bool Mesh::begin(const Deps& d) {
     if (const char* missing = meshMissing(s)) { d_.console->printf("MESH=not started: it still needs %s", missing); return false; }
     uint8_t oct2 = 0, oct3 = 0;
     parseMeshMac(s.meshMac, oct2, oct3);
+    id_ = s.meshId; qty_ = s.meshQty;
     gMeshSelf = this; gMeshLines = d_.lines; gMeshEstop = d_.estop; gRx = &rx_;
     client_ = new WCB_Client(oct2, oct3, s.meshPass, s.meshQty, s.meshId, onCommand, onStatus);
     client_->setMeshChannel(s.meshChannel);
     client_->setChecksum(s.meshCrc != 0);
     client_->setAutoJoin(false);                  // the library would write learned WCBs to flash itself; only Persist writes flash
-    client_->setIdentity("Uppity Spinner", UPPITY_FW_VERSION, "v4", "periscope &PERI");   // the WCBs learn this id from it
+    client_->setIdentity(s.meshName[0] ? s.meshName : kMeshDeviceName, UPPITY_FW_VERSION, "v4", kMeshDeviceTags);   // the WCBs learn this id from it
     client_->enableSpecialPeer(kMeshControllerId); // Sabé: positions and faults go to it directly
     // Channel sync (WCB 7.1+): follow the mesh when it moves, but never lead it and never leave it to
     // look for a missing board while anyone is in earshot (MeshStrayWatch). Rank 255 is exactly that.
@@ -47,8 +48,8 @@ bool Mesh::begin(const Deps& d) {
         return false;
     }
     reporter_.start(millis(), s.meshHbS);
-    d_.console->printf("MESH=joined as id %u (%u WCBs, octets %s, channel %u, checksum %s); &PERI,HB every %us; the home network is not used while the mesh is on",
-                       s.meshId, s.meshQty, s.meshMac, s.meshChannel, s.meshCrc ? "on" : "off", s.meshHbS);
+    d_.console->printf("MESH=joined as id %u (%u WCBs, octets %s, channel %u, checksum %s); &PERI,HB to the controller (%u) every %us; the home network is not used while the mesh is on",
+                       s.meshId, s.meshQty, s.meshMac, s.meshChannel, s.meshCrc ? "on" : "off", kMeshControllerId, s.meshHbS);
     if (s.meshId > s.meshQty) d_.console->printf("MESH note: id %u is above the WCBs' quantity %u, so they reach it once they have learned it from its adverts (a minute or two after boot)", s.meshId, s.meshQty);
     return true;
 }
@@ -91,7 +92,7 @@ void Mesh::serviceChannel(Ms now, bool motorsIdle) {
             break;
         default: break;
     }
-    if (!mover_.moving() && stray_.tick(now, online_.load() != 0, motorsIdle)) {
+    if (!mover_.moving() && stray_.tick(now, hearsAnyone(), motorsIdle)) {
         d_.console->line("MESH no WCB heard for a while: looking for the mesh on the other channels (about 2 s)");
         client_->chanSyncSearchNow();
     }
@@ -165,27 +166,27 @@ void Mesh::handle(const char* text, uint8_t sender, Ms now) {
         }
         case MeshMsg::Estop:
             d_.console->printf("MESH &ESTOP from %u: E-STOP latched (release: the page's Reset, #PRESUME, or &ESTOP,RESET)", sender);
-            if (formatMeshAck(b, sizeof b, m) > 0) reply(b);
+            if (formatMeshAck(b, sizeof b, m) > 0) toController(b, false);
             break;
         case MeshMsg::StopAll:
             d_.console->printf("MESH ?STOP from %u: E-STOP latched", sender);      // the WCBs' own verb: no answer
             break;
         case MeshMsg::EstopReset:
             if (d_.estop->release(now)) d_.console->printf("ESTOP=released (mesh &ESTOP,RESET from %u)", sender);
-            if (formatMeshAck(b, sizeof b, m) > 0) reply(b);
+            if (formatMeshAck(b, sizeof b, m) > 0) toController(b, false);
             break;
         case MeshMsg::Disable:
             d_.console->stopAll("mesh &DISABLE");
-            if (formatMeshAck(b, sizeof b, m) > 0) reply(b);
+            if (formatMeshAck(b, sizeof b, m) > 0) toController(b, false);
             break;
         case MeshMsg::Status: {
             Snapshot s;
             if (d_.pub->read(s)) reporter_.burst(s, now, now / 1000, UPPITY_FW_VERSION, *this);
-            if (formatMeshAck(b, sizeof b, m) > 0) reply(b);
+            if (formatMeshAck(b, sizeof b, m) > 0) toController(b, false);
             break;
         }
         case MeshMsg::Hello:
-            if (formatMeshHello(b, sizeof b, UPPITY_FW_VERSION) > 0) reply(b);
+            if (formatMeshHello(b, sizeof b, UPPITY_FW_VERSION) > 0) toController(b, false);
             break;
         case MeshMsg::Foreign: default:
             ++foreign_;
@@ -193,33 +194,43 @@ void Mesh::handle(const char* text, uint8_t sender, Ms now) {
     }
 }
 
-void Mesh::reply(const char* text) { broadcast(text); }
-
-// Queued and spaced (MeshTxPacer): a lone line still leaves at once.
-bool Mesh::broadcast(const char* text) {
-    if (!client_) return false;
-    bool queued = txPacer_.push(text);
-    sendPaced(millis());
-    return queued;
-}
-
 void Mesh::sendPaced(Ms now) {
     txPacer_.service(now, [this](const char* t) {
-        if (!client_->broadcast(t, false)) ++txFail_;   // telemetry: the next one supersedes a lost one
+        if (!client_->sendToSpecialPeer(t, false)) ++txFail_;   // telemetry: the next one supersedes a lost one
     });
 }
 
+// The only way text leaves this board. esp_now_send() accepts a packet for a registered peer whether
+// or not it is on the air, so a controller that is not there is a plain "not sent" here.
 bool Mesh::toController(const char* text, bool ensured) {
-    if (!client_) return false;
-    // esp_now_send() accepts a packet for a registered peer whether or not it is on the air: an
-    // ensured message (a fault) for an absent Sabé must say so, so the caller broadcasts it instead
-    if (ensured && !client_->isSpecialPeerOnline()) return false;
-    bool ok = client_->sendToSpecialPeer(text, ensured);
+    if (!client_ || !client_->isSpecialPeerOnline()) return false;
+    if (!ensured) {                               // queued and spaced (MeshTxPacer): a lone line still leaves at once
+        bool queued = txPacer_.push(text);
+        sendPaced(millis());
+        return queued;
+    }
+    bool ok = client_->sendToSpecialPeer(text, true);
     if (!ok) ++txFail_;
     return ok;
 }
 
 // ---------------------------------------------------------------- status
+
+MeshBoardFacts Mesh::facts(uint8_t id) const {
+    MeshBoardFacts f; f.id = id; f.self = id_; f.qty = qty_;
+    f.heartbeat = (online_.load() >> id) & 1;
+    f.advertised = client_ && client_->getNeighbor(id) != nullptr;
+    f.heard = client_ && client_->heardLately(id);
+    return f;
+}
+
+bool Mesh::hearsAnyone() const {
+    for (uint8_t id = 1; id <= WCB_MAX_BOARDS; ++id) {
+        const WCBNeighbor* nb = client_->getNeighbor(id);
+        if (meshBoardInEarshot(facts(id), nb ? elapsed(millis(), nb->lastSeenMs) : 0)) return true;
+    }
+    return false;
+}
 
 void Mesh::printStatus(TextSink& out) {
     const Settings& s = *d_.settings;
@@ -231,13 +242,21 @@ void Mesh::printStatus(TextSink& out) {
         return;
     }
     uint32_t on = online_.load(); int wcbs = 0;
-    for (uint8_t id = 1; id <= s.meshQty; ++id) if (on & (1u << id)) ++wcbs;
+    for (uint8_t id = 1; id <= qty_; ++id) if (on & (1u << id)) ++wcbs;
     uint32_t lastRx = lastRxMs_.load();
-    out.printf("MESH=on id=%u channel=%u wcbs=%d/%u online controller=%s neighbours=%u rx=%lu ours=%lu foreign=%lu dropped=%lu estops=%lu hb=%lu lastHb=%lus ago lastRx=%s txFail=%lu txDropped=%lu",
-               s.meshId, client_->currentChannel(), wcbs, s.meshQty, on & (1u << kMeshControllerId) ? "online" : "not seen", client_->neighborCount(),
+    out.printf("MESH=on id=%u channel=%u wcbs=%d/%u online controller=%s neighbours=%u rx=%lu ours=%lu foreign=%lu dropped=%lu estops=%lu hb=%lu lastHb=%s lastRx=%s txFail=%lu txDropped=%lu",
+               id_, client_->currentChannel(), wcbs, qty_, on & (1u << kMeshControllerId) ? "online" : "not seen", client_->neighborCount(),
                static_cast<unsigned long>(rx_.load()), static_cast<unsigned long>(ours_), static_cast<unsigned long>(foreign_), static_cast<unsigned long>(dropped_.load()), static_cast<unsigned long>(estops_.load()),
-               static_cast<unsigned long>(reporter_.heartbeatsSent()), static_cast<unsigned long>(elapsed(millis(), reporter_.lastHeartbeatMs()) / 1000),
+               static_cast<unsigned long>(reporter_.heartbeatsSent()),
+               reporter_.heartbeatsSent() ? (String(elapsed(millis(), reporter_.lastHeartbeatMs()) / 1000) + "s ago").c_str() : "never",
                lastRx ? (String(elapsed(millis(), lastRx) / 1000) + "s ago from " + String(lastFrom_.load())).c_str() : "never", static_cast<unsigned long>(txFail_), static_cast<unsigned long>(txPacer_.dropped()));
+    for (uint8_t id = 1; id <= WCB_MAX_BOARDS; ++id) {
+        MeshBoardFacts f = facts(id);
+        if (!meshBoardListed(f)) continue;
+        const WCBNeighbor* nb = client_->getNeighbor(id);
+        char name[25], fw[28]; meshCleanName(nb ? nb->name : "", name, sizeof name); meshCleanName(nb ? nb->fw : "", fw, sizeof fw);
+        out.printf("MESHBOARD=%u %s name='%s' fw='%s'", id, meshBoardOnline(f) ? "online" : "offline", name, fw);
+    }
 }
 
 void Mesh::writeJson(JsonWriter& j) {
@@ -248,14 +267,18 @@ void Mesh::writeJson(JsonWriter& j) {
     { const char* missing = meshMissing(s); j.kv("missing", missing ? missing : ""); }
     j.kv("failed", failed_);
     j.kv("dropped", static_cast<unsigned long>(dropped_.load()));
-    j.kv("id", static_cast<int>(s.meshId)); j.kv("qty", static_cast<int>(s.meshQty)); j.kv("chan", static_cast<int>(s.meshChannel));
+    j.kv("id", static_cast<int>(client_ ? id_ : s.meshId)); j.kv("qty", static_cast<int>(client_ ? qty_ : s.meshQty)); j.kv("chan", static_cast<int>(s.meshChannel));
     if (client_) {
-        uint32_t on = online_.load();
-        j.key("wcbs"); j.beginArray();
-        for (uint8_t id = 1; id <= s.meshQty; ++id) j.num(static_cast<long>((on >> id) & 1));
+        // one row a board, kept short: [number, online, is a client device, name, firmware]
+        j.key("boards"); j.beginArray();
+        for (uint8_t id = 1; id <= WCB_MAX_BOARDS; ++id) {
+            MeshBoardFacts f = facts(id);
+            if (!meshBoardListed(f)) continue;
+            const WCBNeighbor* nb = client_->getNeighbor(id);
+            char name[25], fw[28]; meshCleanName(nb ? nb->name : "", name, sizeof name); meshCleanName(nb ? nb->fw : "", fw, sizeof fw);
+            j.beginArray(); j.num(id); j.num(meshBoardOnline(f)); j.num(nb && nb->isClient); j.str(name); j.str(fw); j.endArray();
+        }
         j.endArray();
-        j.kv("controller", (on >> kMeshControllerId) & 1 ? true : false);
-        j.kv("neighbours", static_cast<int>(client_->neighborCount()));
         j.kv("rx", static_cast<unsigned long>(rx_.load())); j.kv("ours", static_cast<unsigned long>(ours_)); j.kv("estops", static_cast<unsigned long>(estops_.load()));
         j.kv("hb", static_cast<unsigned long>(reporter_.heartbeatsSent()));
         j.kv("lastHbS", static_cast<long>(reporter_.heartbeatsSent() ? elapsed(millis(), reporter_.lastHeartbeatMs()) / 1000 : -1));
