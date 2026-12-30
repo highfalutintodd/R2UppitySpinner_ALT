@@ -48,3 +48,5 @@ They rest on their host tests.
 5. `OUT_OF_RANGE=#PAPPASS (8 to 32 characters; nothing changed)`.
 
 No fault, no E-STOP. One late tick count (65, then 66) came with the settings saves of the measuring step, motors off: the known flash-write stall, as in earlier benches. Fixes 1 and 3 rest on their host tests, as planned.
+
+**4.0.0-beta.6 prepared 2026-12-30:** the same code with the version string changed (commit `9775b0d`, build `0eb67583`, 1,272,723 bytes, 272 host tests, compiled clean). Release files made by `tools/release.sh`, checksums verified. This exact build has not run on hardware yet; Todd installs it from the page's update check once it is published (Droid Bench `2026-12-30-uppity-beta6-release`, step 2).
