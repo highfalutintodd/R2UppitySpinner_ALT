@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0-beta.7 — not released yet
+## 4.0.0-beta.7 — 2026-12-30 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Nothing changes how the periscope moves.
 
