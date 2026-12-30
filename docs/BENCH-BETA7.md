@@ -144,3 +144,9 @@ build has not run on hardware; Todd installs it from the page once it is publish
 `2026-12-30-uppity-beta7-release`, step 2).
 
 4.0.0-beta.7 **published 2026-12-30**: `claude/random-seconds` pushed, `origin/v4` at `6e96fe5`, annotated tag `v4.0.0-beta.7` on `74f0e68`, GitHub pre-release (v3.6.0 stays Latest), `firmware` branch at `034cf2f`; the downloads and the update-check address verified against the Desktop files.
+
+**On Todd's droid from the page 2026-12-30 15:32** (Droid Bench `2026-12-30-uppity-beta7-release`, all steps done):
+"Check for an update" installed it; `VERSION=4.0.0-beta.7 build 200f3edd`, settings came through (`#PSOFTHOME=1`,
+`#PHOMEOFFSET=-7`). A 20 s show on the released build (`:PMG,20S`): `RANDOM=on level=0 (gentle) for 20 s`, then
+`RANDOM=off (time is up)` and `SAFE_LOWER DONE_LIMIT` at t=67.9 s, so it homed and stowed by itself. Todd told Greg
+the same day (no answer noted yet).
