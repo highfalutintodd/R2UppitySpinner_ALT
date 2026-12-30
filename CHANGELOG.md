@@ -1,6 +1,8 @@
 # Changelog
 
-## 4.0.0-beta.7 — not released yet
+## 4.0.0-beta.7 — 2026-12-30 (pre-release for testers)
+
+Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Nothing changes how the periscope moves.
 
 **New**
 - **A show can be timed in seconds:** `:PMG,90S` (also `:PMM`, `:PMA`), and 30 s and 1 min on the page. A number

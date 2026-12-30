@@ -8,7 +8,7 @@ ReelTwo library or any of the original code. It runs on the same board with the 
 every `:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé
 buttons, WCB stored commands and DroidNet buttons carry over.
 
-> **4.0.0-beta.6 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
+> **4.0.0-beta.7 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
 > lifter, Sabé and three WCBs. A second builder has commissioned it on the bench without trouble,
 > but it has little time yet on other lifters and rotaries. If you test it, please report what happened (see
 > [Reporting a problem](#reporting-a-problem)). For an event where you cannot afford surprises,
