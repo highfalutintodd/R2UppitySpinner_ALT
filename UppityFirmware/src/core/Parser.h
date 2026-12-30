@@ -17,7 +17,7 @@
 //   #PNUDGE<+-ticks> short lifter step at the slow power   #PSETHOME  the head is lined up: this is home
 //   #PCOMMISSION[START|STOP|RUN|NEXT|RESET|BYPASS]         #PSAFESPINHERE  store the measured height (commissioning step 6, or #PMEASURESPIN)
 //   #PMEASURESPIN  measure the safe-spin height again on a commissioned board    #PMEASURESPIN0  give up, old height back
-//   :PMG/M/A,<minutes>  a timed show: it puts the periscope away when the time is up
+//   :PMG/M/A,<minutes> or ,<seconds>S  a timed show: it puts the periscope away when the time is up
 namespace uppity {
 
 enum class Verb : uint8_t {
@@ -45,7 +45,7 @@ struct Command {
     int32_t a = 0, b = 0, c = 0, d = 0;   // per verb; -2 = "R" (random) where allowed
     bool hasA = false, hasB = false, hasC = false, hasD = false;
     int32_t id = -1;                       // Marcduino ID prefix, -1 = none
-    char letter = 0;                       // RandomLevel: G/M/A; LimitPolarity: 'C'/'O' with a = 'L'/'R'
+    char letter = 0;                       // RandomLevel: G/M/A with a = the time limit in seconds (0 = none); LimitPolarity: 'C'/'O' with a = 'L'/'R'
     char key[14] = {};                     // Set: the settings key
     const char* text = nullptr;            // StoreSeq / SeqName: points into the source line (not owned)
 };
@@ -118,9 +118,15 @@ inline bool parseLine(const char* line, Command& cmd) {
             case 'M': ++p;
                 if (*p == 'G' || *p == 'M' || *p == 'A') {
                     cmd.verb = Verb::RandomLevel; cmd.letter = *p; ++p;
-                    // ",<minutes>": a mistyped limit is refused, never a show without an end. Anything else after
-                    // the letter is ignored, as v3 did.
-                    if (*p == ',') { ++p; if (!readInt(p, cmd.a) || *p != '\0' || cmd.a < 0 || cmd.a > 1440) { cmd.verb = Verb::Invalid; return true; } cmd.hasA = true; }
+                    // ",<minutes>" or ",<seconds>S": a mistyped limit is refused, never a show without an end (so
+                    // "0S" is refused too). Anything else after the letter is ignored, as v3 did.
+                    if (*p == ',') {
+                        ++p;
+                        int32_t n = 0; bool ok = readInt(p, n), sec = ok && (*p == 'S' || *p == 's');
+                        if (sec) ++p;
+                        if (!ok || *p != '\0' || n < (sec ? 1 : 0) || n > (sec ? 86400 : 1440)) { cmd.verb = Verb::Invalid; return true; }
+                        cmd.a = sec ? n : n * 60; cmd.hasA = true;
+                    }
                     return true;
                 }
                 // ":PM0" is off. It used to start random mode, as v3 did with anything it did not know after ":PM".

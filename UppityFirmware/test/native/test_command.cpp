@@ -510,9 +510,14 @@ TEST(random_mode_off_command_ends_it_and_never_starts_it) {
 
 TEST(timed_show_grammar) {
     Command c; parseLine(":PMG", c); CHECK(c.verb == Verb::RandomLevel); CHECK(!c.hasA);
-    parseLine(":PMA,10", c); CHECK(c.verb == Verb::RandomLevel); CHECK(c.letter == 'A'); CHECK(c.hasA); CHECK_EQ(c.a, 10);
+    parseLine(":PMA,10", c); CHECK(c.verb == Verb::RandomLevel); CHECK(c.letter == 'A'); CHECK(c.hasA); CHECK_EQ(c.a, 600);   // seconds inside
+    parseLine(":PMG,1440", c); CHECK_EQ(c.a, 86400);
+    parseLine(":PMG,90S", c); CHECK(c.verb == Verb::RandomLevel); CHECK(c.letter == 'G'); CHECK(c.hasA); CHECK_EQ(c.a, 90);
+    parseLine(":PMM,20s", c); CHECK(c.verb == Verb::RandomLevel); CHECK_EQ(c.a, 20);
+    parseLine(":PMA,86400S", c); CHECK_EQ(c.a, 86400);
     parseLine(":PMM,0", c); CHECK(c.verb == Verb::RandomLevel); CHECK_EQ(c.a, 0);                 // 0 = no limit
-    for (const char* bad : { ":PMG,", ":PMG,x", ":PMG,-5", ":PMG,5x", ":PMG,99999" }) { parseLine(bad, c); CHECK(c.verb == Verb::Invalid); }   // never a show without an end
+    for (const char* bad : { ":PMG,", ":PMG,x", ":PMG,-5", ":PMG,5x", ":PMG,99999", ":PMG,1441",
+                             ":PMG,S", ":PMG,0S", ":PMG,-5S", ":PMG,90SS", ":PMG,90S5", ":PMG,90 S", ":PMG,0.5", ":PMG,86401S" }) { parseLine(bad, c); CHECK(c.verb == Verb::Invalid); }   // never a show without an end
     parseLine(":PM,80,80,1,2", c); CHECK(c.verb == Verb::Random); CHECK_EQ(c.a, 80);
 }
 
@@ -528,6 +533,22 @@ TEST(timed_show_ends_by_itself_and_puts_the_periscope_away) {
     int off = 0; for (auto& e : r.g.log) if (e.code == Ev::LightKit && e.a == 1) ++off;
     CHECK(off > 0);                                                          // and the light kit off
     int n = r.g.count(Ev::JobStart); r.run(60000); CHECK_EQ(r.g.count(Ev::JobStart), n);
+}
+
+TEST(timed_show_in_seconds) {
+    CmdRig r; r.line(":PMG,120S"); CHECK(r.out.has("for 2 min")); CHECK_EQ(r.dir.secondsLeft(r.g.hal.nowMs()), 120);
+    r.line(":PMG,90S"); CHECK(r.out.has("for 90 s, then")); CHECK_EQ(r.dir.secondsLeft(r.g.hal.nowMs()), 90);   // the new limit replaces it
+    r.run(85000); CHECK(r.dir.active());
+    r.runUntilQuiet(180000);
+    CHECK(!r.dir.active()); CHECK(r.out.has("RANDOM=off (time is up)")); CHECK(r.g.hal.lifter.bottomLimit());
+    // the shortest shows still do one whole action, then stow; at every level
+    for (const char* cmd : { ":PMG,20S", ":PMM,20S", ":PMA,20S", ":PMA,1S" }) {
+        CmdRig q; q.line(cmd); q.run(500); CHECK(q.dir.active());
+        q.runUntilQuiet(180000);
+        CHECK(!q.dir.active()); CHECK(q.dir.actions() >= 1); CHECK(q.g.hal.lifter.bottomLimit());
+        CHECK(q.g.snap().lastResult == JobResult::DoneLimit);
+        int n = q.g.count(Ev::JobStart); q.run(60000); CHECK_EQ(q.g.count(Ev::JobStart), n);
+    }
 }
 
 TEST(timed_show_limit_belongs_to_one_show) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.0-beta.7 — not released yet
+
+**New**
+- **A show can be timed in seconds:** `:PMG,90S` (also `:PMM`, `:PMA`), and 30 s and 1 min on the page. A number
+  without the `S` is still minutes. The limit is when the show starts to wrap up: the action under way finishes,
+  then the periscope is stowed, so a very short show runs past its time.
+
 ## 4.0.0-beta.6 — 2026-12-30 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Four fixes from a review of everything since October; each has a test that fails on the old code. Nothing changes how the periscope moves day to day.

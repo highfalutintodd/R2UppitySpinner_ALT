@@ -132,7 +132,7 @@ Speeds and powers are percent. `R` in place of a number picks a random value whe
 | `:PS<n>` | 0-100 | Play stored sequence n (section 5.4) |
 | `:PM` | | Random mode at the `#PAGGRESSION` level |
 | `:PM0` | | Random mode off (before 4.0.0-beta.4 it started random mode) |
-| `:PMG[,<minutes>]` / `:PMM[,<minutes>]` / `:PMA[,<minutes>]` | minutes 1-1440; left out or 0 = no limit | Random mode gentle / medium / aggressive (the setting is not changed). With a time limit (from 4.0.0-beta.5), when the time is up the action under way finishes and the periscope is stowed as by `:PH`. Starting it again starts the time again; any other move ends the show and its limit |
+| `:PMG[,<time>]` / `:PMM[,<time>]` / `:PMA[,<time>]` | time: whole minutes 1-1440 (`:PMG,2`), or seconds 1-86400 with an `S` (`:PMG,90S`, from 4.0.0-beta.7); left out or 0 = no limit | Random mode gentle / medium / aggressive (the setting is not changed). With a time limit (from 4.0.0-beta.5), when the time is up the action under way finishes and the periscope is stowed as by `:PH`. Starting it again starts the time again; any other move ends the show and its limit |
 | `:PM,<lift>,<rot>,<min>,<max>` | lift power (lifter floor to 100), rotary power (`#PROTARYMIN` to 100), pause min and max in seconds (1-600); any may be left empty (`:PM,80,,2,6`) | v3's parameterised random mode |
 | `:PX` | | E-STOP (section 2) |
 

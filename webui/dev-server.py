@@ -387,10 +387,10 @@ class Sim:
         m = re.match(r":PL(\d)", line)
         if m: self.light = int(m.group(1)); say("LIGHT=%d" % self.light); return
         if line == ":PM0": self.random = False; say("RANDOM=off"); return
-        m = re.match(r":PM([GMA]?)(?:,(\d+))?$", line)
+        m = re.match(r":PM([GMA]?)(?:,(\d+)([Ss]?))?$", line)
         if m:
-            n = int(m.group(2) or 0); self.random = True; self.showEnd = time.time() + n * 60 if n else 0
-            say("RANDOM=on level=%s%s" % (m.group(1) or "M", " for %d min, then the periscope is stowed" % n if n else "")); return
+            n = int(m.group(2) or 0); self.random = True; self.showEnd = time.time() + n * (1 if m.group(3) else 60) if n else 0
+            say("RANDOM=on level=%s%s" % (m.group(1) or "M", " for %d %s, then the periscope is stowed" % (n, "s" if m.group(3) else "min") if n else "")); return
         say("INVALID=" + line)
 
     def restart(self):

@@ -18,14 +18,15 @@ class RandomDirector {
 
     void begin(RandomSource& rng, TextSink& out) { rng_ = &rng; out_ = &out; }
 
-    static constexpr int kMaxMinutes = 1440;
-    // ":PM" (level from settings) or ":PMG/M/A", with an optional time limit (0 = until stopped).
-    void startLevel(int level, Ms now, int minutes = 0) {
-        minutes = clampv<int>(minutes, 0, kMaxMinutes);
-        limited_ = minutes > 0; endAt_ = now + static_cast<Ms>(minutes) * 60000u;
+    static constexpr int kMaxSeconds = 86400;       // a day
+    // ":PM" (level from settings) or ":PMG/M/A", with an optional time limit in seconds (0 = until stopped).
+    void startLevel(int level, Ms now, int seconds = 0) {
+        seconds = clampv<int>(seconds, 0, kMaxSeconds);
+        limited_ = seconds > 0; endAt_ = now + static_cast<Ms>(seconds) * 1000u;
         param_ = false; level_ = clampv<int>(level, 0, 2); active_ = true; running_ = false; dueAt_ = now; actions_ = 0;
         const char* name = level_ == 0 ? "gentle" : level_ == 1 ? "medium" : "aggressive";
-        if (limited_) out_->printf("RANDOM=on level=%d (%s) for %d min, then the periscope is stowed", level_, name, minutes);
+        if (limited_) out_->printf("RANDOM=on level=%d (%s) for %d %s, then the periscope is stowed", level_, name,
+                                  seconds % 60 ? seconds : seconds / 60, seconds % 60 ? "s" : "min");
         else out_->printf("RANDOM=on level=%d (%s)", level_, name);
     }
     // ":PM,lift,rot,min,max" — v3's parameterised mode; missing arguments take v3's defaults.
