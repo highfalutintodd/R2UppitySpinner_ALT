@@ -124,10 +124,16 @@ controller on the mesh it reports `controller=not seen hb=0 lastHb=never`, as in
 - Stop Show ended the show (`STOP=web`). Stop & Stow ended the next one, homed with the switch closed and lowered to
   the bottom switch (`SAFE_LOWER DONE_LIMIT`). 3 of 3 homes in the log had the switch closed.
 - WCB1's serial output, read through DroidNet: over four minutes with test4 on the mesh, Sabé's and Roam-A-Dome's
-  lines throughout and no `&PERI` line. WCB2 and WCB3 were not listened to directly.
+  lines throughout and no `&PERI` line. WCB2 was heard clean too (second listen, below); WCB3 was not listened to.
 
 **Listened through DroidNet 2026-12-30** (WCB1's USB, the only WCB on a Booster; WCB1 echoes mesh broadcasts to USB,
 so a broadcast `&PERI` would show there): the periscope is on the mesh (`[WDP] learned WCB5 Todd Periscope`, FW
 `4.0.0-beta.7-test4`), and in the latest ~110 s window `&RAD,HB` every 10 s and `&SABE,HB` every 30 s came through but
 no `&PERI` line at all (11 heartbeats would have shown at the old 10 s rate); none in the earlier boot window either.
 WCB2 and WCB3 ports were not listened to directly (no Booster on their USB); a broadcast reaches all three alike.
+
+**Second listen, 15:24 the same day**, through DroidNet's serial stream (`/api/serial/ws`, which replays each port
+since boot): WCB1's USB on droidnet-body (225 lines, ~90 min since the WCB booted) and WCB2's USB on droidnet-plate
+(104 lines, the same span; WCB2 does have a Booster, the note above is wrong). No `&PERI,` data line on either; the
+only mentions are WCB discovery (`[WDP] learned WCB5 Todd Periscope`, the `&PERI` capability tag). The periscope's
+own serial port on WCB2 (S2) cannot be heard from USB, but a mesh broadcast reaches every port alike, and none was seen.

@@ -34,7 +34,7 @@ buttons, WCB stored commands and DroidNet buttons carry over.
   motor, measured nudges and "set home here".
 - **WCB mesh membership (optional).** The periscope can join Greg Hulette's WCB network as a
   board of its own: it takes moves, E-STOPs and status questions by board number, and sends its
-  height, angle, state and faults as `&PERI` messages that Sabé and DroidNet can show.
+  height, angle, state and faults as `&PERI` messages to your controller (board 20), which Sabé shows.
 - **More precise motion.** Every move brakes by the speed it actually reached, using your own
   calibration, so short moves move and every move lands within a few ticks of where it was sent.
   Homing is rebuilt around how the home switch really behaves, and learns your rotary's real
@@ -210,12 +210,12 @@ the board's own network password as the update password.)
 ## The WCB mesh (optional, off by default)
 
 If your droid uses Greg Hulette's [Wireless Communication Boards](https://github.com/greghulette/Wireless_Communication_Board-WCB),
-the periscope can join their ESP-NOW network as a board of its own (**Setup → Mesh**). Tested with
+the periscope can join their ESP-NOW network as a board of its own (**Setup → WCB Mesh**). Tested with
 WCB firmware 7.0.1; 6.2.0 or newer is required.
 
 **What it gives you:** the periscope sends `&PERI` heartbeats (state, height, angle, head home)
-every 10 seconds to every board, position updates and fault reports to your controller (board 20,
-for example Sabé), and it takes `:P` moves, E-STOPs and status questions sent to its board number.
+every 10 seconds, position updates and fault reports to your controller (board 20, for example
+Sabé) while it is on the mesh, and it takes `:P` moves, E-STOPs and status questions sent to its board number.
 A board numbered above the WCBs' quantity works on WCB 7.0.1: the WCBs learn it from its
 announcements.
 
