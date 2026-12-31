@@ -23,6 +23,11 @@ for firmware 4.0.0-beta.1. It starts from the community v3.5.3 entry upstream (c
 bus and the mesh. For the next update (Travis's review note): the `#PSOFTHOME` label says "(v4)" and could
 name 4.0.0-beta.3, the first version that has it.
 
+**Prepared for firmware 4.0.0 (library 4.8.1), 2026-12-30, not sent yet:** text only (firmware and
+`generatedFrom` say v4.0.0; the routing note adds seconds with an `S` from beta.7 and `&PERI` to the
+controller only; `#PSOFTHOME` names beta.3). Branch `update-r2uppityspinner-alt-4.0.0` in a scratch clone of
+upstream; validate ok, 498 tests. The file here is that version.
+
 Deliberately left out: anything that unlocks the board, overrides the safety rules or changes a
 measured clearance (`#PUNLOCK`, `#PCOMMISSION…`, `#POVERRIDE`, `#PSETHOME`, `#PSAFESPIN`,
 `#PTRAVEL`, the jog and nudge commands). Those belong at the droid, on the USB console or the
