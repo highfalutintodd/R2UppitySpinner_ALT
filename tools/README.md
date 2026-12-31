@@ -8,5 +8,5 @@
 - `droidnet/` — the DroidNet Command Library board file for 4.0 (`r2uppityspinner-alt.json`) and
   how it was validated.
 
-v3's stored sequences are not carried over by a tool in the beta: note them on v3 with `#PL` and
+v3's stored sequences are not carried over by a tool: note them on v3 with `#PL` and
 type them back in on v4 (README, "Installing").

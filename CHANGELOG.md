@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.0.0 — 2026-12-30
+
+The first full release of v4, the clean-sheet rewrite. The firmware is 4.0.0-beta.7 with only the
+version number changed. It has run at events on Todd's droid and through a full setup and normal
+use on a second builder's droid.
+
+- **Already on a 4.0.0 beta:** update from the page (Setup → Firmware, or "Check for an update").
+  Settings are kept. No re-commissioning.
+- **Coming from v3:** read "Moving from v3" in the README first. One USB install with the
+  `upgrade-from-v3` files, then commissioning. Every `:P…` and `#P…` command keeps its syntax.
+  The entries below, from beta.1 up, list everything new and changed.
+- **Known open item:** on one tester's board (19:1 lifter) the lift test in beta.1 ended
+  `DRIVER_FAULT` at every upward start. The fix in beta.2 (see below) has not yet been confirmed on
+  that board. If your lift test ends that way, please open an issue with the log.
+- v3.6.0 stays available on the Releases page and on the `v3-maintenance` branch.
+
 ## 4.0.0-beta.7 — 2026-12-30 (pre-release for testers)
 
 Settings are kept: update from the page (Setup → Firmware). No re-commissioning. Nothing changes how the periscope moves.

@@ -8,11 +8,10 @@ ReelTwo library or any of the original code. It runs on the same board with the 
 every `:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé
 buttons, WCB stored commands and DroidNet buttons carry over.
 
-> **4.0.0-beta.7 is a beta.** It has been run end to end on one droid: Todd's, with a 19:1
-> lifter, Sabé and three WCBs. A second builder has commissioned it on the bench without trouble,
-> but it has little time yet on other lifters and rotaries. If you test it, please report what happened (see
-> [Reporting a problem](#reporting-a-problem)). For an event where you cannot afford surprises,
-> v3.6.0 is still the stable release, and you can go back to it at any time.
+> **4.0.0 is the current release.** It has run at events on Todd's droid (19:1 lifter, Sabé and
+> three WCBs) and through a full setup and normal use on a second builder's droid. Coming from
+> v3? Read [Moving from v3](#moving-from-v3) first. v3.6.0 stays available on the Releases page
+> and on the `v3-maintenance` branch, and you can go back to it at any time.
 
 ---
 
@@ -51,7 +50,7 @@ buttons, WCB stored commands and DroidNet buttons carry over.
   - the lifter count starting at zero at power-up wherever the mast was;
   - calibration that may never have been saved.
 - **Tested before it reaches the droid.** A simulated periscope runs the real control code on a
-  computer (235 tests), and every fault found on the bench became one of those tests.
+  computer (279 tests), and every fault found on the bench became one of those tests.
 
 ## What stays the same
 
@@ -128,8 +127,8 @@ arduino-cli upload --profile uppity -p <your port> UppityFirmware
 No extra libraries to install: the one v4 needs (WCB_Client, for the mesh) is in the sketch
 folder. `tools/release.sh` builds the same three sets of files the Releases page carries.
 
-(The v3 sketch, its `libraries/` and `menus/` folders are still in the repository root during
-the beta, for reference. They are not used by v4.)
+(The v3 sketch, its `libraries/` and `menus/` folders are still in the repository root, for
+reference. They are not used by v4. v3 itself lives on the `v3-maintenance` branch.)
 
 ---
 
@@ -235,11 +234,36 @@ a board number nothing else uses, save, and restart. From a WCB's console, `;W5:
 stop the periscope.
 
 **WCB firmware 7.1 and later** can move the whole mesh to another channel by itself (`?CHSYNC`, on by
-default). From 4.0.0-beta.4 the periscope goes with it: its own WiFi changes channel too, without a restart, so a phone
+default). The periscope goes with it: its own WiFi changes channel too, without a restart, so a phone
 on it drops for a moment and reconnects. It never leads a move, and it only looks for the mesh on other channels when
 it has heard no WCB for two minutes and its motors are off.
 
 ---
+
+## Moving from v3
+
+A short checklist for a droid that runs v3 today.
+
+1. **Check that you don't rely on something v4 dropped:** the SMQ Droid Remote and its OLED menus,
+   RC/PPM input, the SD-card board variant, or Marcduino over WiFi (TCP port 2000). If you do,
+   stay on v3.6.0.
+2. **On v3, note what you want to keep.** `#PL` lists your stored sequences; v4 does not copy
+   them. Your safe-spin height and travel are worth writing down too.
+3. **Install over USB once**, with the four files in `upgrade-from-v3/` (see
+   [Installing](#installing)). v4 copies the v3 settings it trusts and prints a `V3 import: …`
+   line for each. Every later update goes through the page.
+4. **Commission the board** ([First-time setup](#first-time-setup), step 3). Both motors stay
+   locked until it is done. Do the safe-spin step with the dome on.
+5. **Check your controller buttons.** In v4 an E-STOP (`:PX`) stays on until it is released, so a
+   button that sends `:PX` needs a second one that sends `#PRESUME`, or use the page's Reset.
+6. **Type your stored sequences back in** (`#PS…`), if you use them.
+
+**Known open item:** on one tester's board (19:1 lifter), the lift test in 4.0.0-beta.1
+(commissioning step 3) ended `DRIVER_FAULT` a few milliseconds into every upward start, although
+the same board lifted on v3. A fix went into 4.0.0-beta.2: a fault signal from the lifter driver
+is ridden through while the mast is really rising. It has not yet been confirmed on that board.
+If your lift test ends `DRIVER_FAULT`, please open an issue with the log (**Diagnostics → Log**)
+and `#PSTATUS` (see [Reporting a problem](#reporting-a-problem)). You can go back to v3 at any time.
 
 ## What changed from v3
 
@@ -256,7 +280,7 @@ it has heard no WCB for two minutes and its motors are off.
   speed it actually reached, using its own calibration.
 - **Dropped:** the SMQ Droid Remote and its OLED menus, RC/PPM input, the SD-card board variant,
   Marcduino over WiFi (TCP port 2000), and the patched ReelTwo library.
-- **Not in this beta:** a sequence editor on the page. Stored sequences work as before, over
+- **Not in 4.0:** a sequence editor on the page. Stored sequences work as before, over
   serial (`#PS…`).
 
 ### Why a rewrite
@@ -319,8 +343,10 @@ Open an [issue](https://github.com/highfalutintodd/R2UppitySpinner_ALT/issues) w
 
 ## Going back to v3
 
-Flash v3.6.0 over USB the way you always did. v4 keeps its settings apart from v3's, so v3 finds
-its own where it left them.
+Flash v3.6.0 over USB the way you always did (its files are on the
+[v3.6.0 release](https://github.com/highfalutintodd/R2UppitySpinner_ALT/releases/tag/v3.6.0); its
+code is on the `v3-maintenance` branch). v4 keeps its settings apart from v3's, so v3 finds its
+own where it left them.
 
 ---
 
