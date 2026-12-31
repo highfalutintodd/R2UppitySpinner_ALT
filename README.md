@@ -1,12 +1,33 @@
 # R2 Uppity Spinner ALT
 
-**Firmware for the Uppity Spinner periscope board in an R2-D2 dome: the lifter that raises the
+**A community fork of [reeltwo/R2UppitySpinnerV3](https://github.com/reeltwo/R2UppitySpinnerV3):
+firmware for the Uppity Spinner periscope board in an R2-D2 dome, the lifter that raises the
 periscope and the rotary that turns it.**
 
-**Version 4 is a clean-sheet rewrite.** It is written from scratch and no longer uses the
-ReelTwo library or any of the original code. It runs on the same board with the same wiring, and
-every `:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé
-buttons, WCB stored commands and DroidNet buttons carry over.
+[![Uppity Spinner Demo](https://i.vimeocdn.com/video/1153816619-d_640x360)](https://vimeo.com/558277516)
+
+---
+
+## What is this?
+
+The Uppity Spinner is a community-designed PCB for R2-D2 builders that runs the periscope: the
+motorized pop-up that rises out of the dome, turns, and drops back down. It has an ESP32, two
+TB9051FTG motor drivers (one for the lifter, one for the rotary), and takes commands over serial
+(the Marcduino protocol) or from its own WiFi web page. Mimir Reynisson (Skelmir) designed the
+original firmware on his ReelTwo framework, which drives a whole family of droid boards.
+
+This fork started as a "wouldn't it be cool if…" project while getting a periscope working
+reliably in a real droid: tight tolerances, a metal dome that interferes with encoder wires,
+stiff lead screws, and the general chaos of droid builds. After putting the original code in
+front of Claude Code and asking a lot of questions, it turned into something worth sharing. The
+3.x releases of this fork added a new web interface, motor profiles for the 19:1 and IA-Parts
+lifters, a setup wizard, random-mode levels and a serial E-STOP on top of the original firmware.
+
+**Version 4 is a clean-sheet rewrite.** As those additions piled up, they became hard to keep
+safe together, so v4 starts again from an empty file instead of patching further. It does not use
+the ReelTwo library or the v3 code. It runs on the same board with the same wiring, and every
+`:P…` and `#P…` serial command from v3 still works, so your Marcduino sequences, Sabé buttons, WCB
+stored commands and DroidNet buttons carry over.
 
 > **4.0.0 is the current release.** It has run at events on Todd's droid (19:1 lifter, Sabé and
 > three WCBs) and through a full setup and normal use on a second builder's droid. Coming from
@@ -38,17 +59,15 @@ buttons, WCB stored commands and DroidNet buttons carry over.
   calibration, so short moves move and every move lands within a few ticks of where it was sent.
   Homing is rebuilt around how the home switch really behaves, and learns your rotary's real
   ticks per turn.
-- **The long-standing v3 problems are fixed**, among them:
-  - two parts of the chip that could both drive the motors at once;
-  - a web page that froze during moves, and an E-STOP the setup wizard could make unreachable;
-  - the rescue override that was cancelled a moment after you pressed it;
-  - four different ideas of where "home" was, and a failed home that re-zeroed the encoder;
-  - homing that looped for a minute when it could not find the switch;
+- **Fixes for the problems builders ran into on this fork's 3.x releases**, many of them in
+  features this fork had added, among them:
+  - the web page freezing during moves, and an E-STOP the setup wizard could leave unreachable;
+  - the rescue override being cancelled a moment after it was pressed;
+  - several ideas of where "home" was, and a failed home that reset the rotary's count;
+  - `:PH` looping for a minute when it could not find the home switch;
   - an E-STOP that a queued sequence step could undo;
-  - stored sequences that broke after their first step;
   - `:PD` stopping at 180° and ignoring its speed;
-  - the lifter count starting at zero at power-up wherever the mast was;
-  - calibration that may never have been saved.
+  - the lifter count starting at zero at power-up wherever the mast was.
 - **Tested before it reaches the droid.** A simulated periscope runs the real control code on a
   computer (279 tests), and every fault found on the bench became one of those tests.
 
@@ -193,6 +212,28 @@ the middle of a chain.
 port at 115200. Lines starting `:P` move, lines starting `#P` configure or ask, and lines for other
 boards are ignored without a word. See [docs/COMMANDS.md](docs/COMMANDS.md).
 
+The ones most builders use:
+
+| Command | What it does |
+|---|---|
+| `:PP<0-100>[,speed]` | Lift to a height, in percent of travel (0 = down, 100 = up) |
+| `:PH` | Stow: home the head, lights off, mast down (it rises first if it needs to) |
+| `:PA<degrees>[,speed]` | Turn the head to an angle (0 = home) |
+| `:PD<degrees>[,speed]` | Turn the head by an amount, several turns if you like |
+| `:PR<speed>` | Spin until the next move (the sign is the direction; `:PR0` homes) |
+| `:PM` / `:PMG` / `:PMM` / `:PMA` | Random show at the default level, or gentle, medium, aggressive |
+| `:PMG,10` / `:PMG,90S` | A show that ends after 10 minutes or 90 seconds, then stows |
+| `:PM0` | End the show after the move under way |
+| `:PW<seconds>` | Wait, inside a chain |
+| `:PL<0-7>` | Light kit mode (5 = searchlight, 7 = sparkle) |
+| `:PS<n>` | Play stored sequence n |
+| `:PX` | E-STOP (stays on until released) |
+
+Commands chain with `:`, and each step waits for the one before it: `:PP100:PL5:PR30:PW5:PH`
+raises the mast, turns the searchlight on, spins for five seconds, and stows. Store a chain with
+`#PS<n>:` and the steps without their `:P`, for example `#PS3:P100:W2:A90:W2:H`, then play it with
+`:PS3`.
+
 **Trigger inputs:** the three inputs, read as a number from 1 to 7, play the stored sequence with
 that number (`:PS1` … `:PS7`).
 
@@ -285,11 +326,14 @@ and `#PSTATUS` (see [Reporting a problem](#reporting-a-problem)). You can go bac
 
 ### Why a rewrite
 
-v3 grew out of the original firmware and the ReelTwo library. Two parts of the chip could drive
-the motors at once, long moves blocked everything else, and there were several ideas of where
-"home" was. In September 2026 that cost a full day at an event, and each patch moved the problems
-somewhere else. v4 starts again on one principle: one part of the firmware drives the motors,
-anything can stop them, and the safety rules live in one place that nothing bypasses.
+The original firmware did its job well on the mechanisms it was written for. This fork then
+asked much more of it: heavier, slower lifters, a setup wizard, a rescue page, random-mode levels,
+a mesh. Each of those was added on top of what was there, and with every addition the motion and
+safety code was spread across more places. In September 2026 a periscope problem cost a full day at
+an event, and each patch moved the trouble somewhere else. Rather than keep patching, v4 starts
+again on one principle: one part of the firmware drives the motors, anything can stop them, and the
+safety rules live in one place that nothing bypasses. v3's behaviour, and every lesson learned on
+it, was the reference for the rewrite.
 
 ---
 
@@ -350,13 +394,30 @@ own where it left them.
 
 ---
 
-## Credits
+## About this fork
 
-Original firmware by [reeltwo / Skelmir](https://github.com/reeltwo/R2UppitySpinnerV3). This fork is
-maintained by [highfalutintodd](https://github.com/highfalutintodd), with help from the R2 Builders
-Club community. The WCB mesh client is Greg Hulette's
-[WCBClient](https://github.com/greghulette/WCBClient) (MIT), included in `UppityFirmware/libs/`.
-History of every release: [CHANGELOG.md](CHANGELOG.md).
+Maintained by [highfalutintodd](https://github.com/highfalutintodd), an R2 builder,
+not a professional developer. v4 was written with Claude Code, from a written plan, and every
+change was tested on a simulated periscope on a computer and then on Todd's droid before it was
+released. Questions, results from your droid and bug reports are welcome as
+[issues](https://github.com/highfalutintodd/R2UppitySpinner_ALT/issues). History of every
+release: [CHANGELOG.md](CHANGELOG.md).
+
+## Thanks
+
+- **Mimir Reynisson (Skelmir)** for the original Uppity Spinner firmware and the
+  [ReelTwo](https://github.com/reeltwo/Reeltwo) framework. This fork would not exist without
+  them, and v3 still runs on them.
+- **Greg Hulette** for the Wireless Communication Boards and the
+  [WCBClient](https://github.com/greghulette/WCBClient) library (MIT, included in
+  `UppityFirmware/libs/`), and for testing v4 on his own droid and sending detailed notes.
+- **Eric**, the first builder to try a v4 beta on his droid.
+- **Travis Cook** for DroidNet and its Command Library, and for finding a real bug by reading
+  the v4 code.
+- **drolsen** for the [periscope light kit](https://github.com/drolsen/r2-periscope-lighting)
+  sketch.
+- The **R2 Builders Club** and [astromech.net](https://astromech.net/forums/) community, for the
+  board itself and years of shared knowledge.
 
 ## License
 
