@@ -4,7 +4,7 @@
 firmware for the Uppity Spinner periscope board in an R2-D2 dome, the lifter that raises the
 periscope and the rotary that turns it.**
 
-[![Uppity Spinner Demo](https://i.vimeocdn.com/video/1153816619-d_640x360)](https://vimeo.com/558277516)
+[![Watch the periscope in random mode on Vimeo (37 seconds)](https://i.vimeocdn.com/filter/overlay?src0=https%3A%2F%2Fi.vimeocdn.com%2Fvideo%2F2243606687-38e2e3a0fc56b38ba4b4c1f1280fc4412af646cbbd391826bf054756181381b5-d_1280%3Fregion%3Dus&src1=http%3A%2F%2Ff.vimeocdn.com%2Fp%2Fimages%2Fcrawler_play.png)](https://vimeo.com/1259115313)
 
 ---
 
